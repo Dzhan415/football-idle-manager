@@ -1,6 +1,9 @@
 [gd_scene format=3 uid="uid://da1so2plne8gr"]
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
+[ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
+[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
+[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
 
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
@@ -8,11 +11,15 @@ script = ExtResource("1_elqb8")
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1812247138]
 
 [node name="UI" type="VBoxContainer" parent="CanvasLayer" unique_id=1325662606]
-offset_right = 40.0
-offset_bottom = 40.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1083778014]
 layout_mode = 2
+size_flags_vertical = 0
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/UI/TopBar" unique_id=925574513]
 layout_mode = 2
@@ -25,18 +32,87 @@ layout_mode = 2
 
 [node name="TabContainer" type="TabContainer" parent="CanvasLayer/UI" unique_id=635755292]
 layout_mode = 2
-current_tab = 1
+size_flags_vertical = 3
+current_tab = 0
 
 [node name="Club" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=720021459]
-visible = false
 layout_mode = 2
+script = ExtResource("2_rvslj")
 metadata/_tab_index = 0
 
-[node name="Estadio" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=403023128]
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Club" unique_id=934425551]
 layout_mode = 2
+
+[node name="TituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=1860536398]
+layout_mode = 2
+text = "Tu Club"
+
+[node name="ClickButton" type="Button" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=727398177]
+layout_mode = 2
+text = "+1 Ficha"
+
+[node name="Estadio" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=403023128]
+visible = false
+layout_mode = 2
+script = ExtResource("3_0bbpv")
 metadata/_tab_index = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio" unique_id=1459428660]
+layout_mode = 2
+
+[node name="GradasPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1296919267]
+layout_mode = 2
+
+[node name="GradasTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=990251243]
+layout_mode = 2
+text = "🏟️ Gradas — Nivel 1"
+
+[node name="GradasInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2074387321]
+layout_mode = 2
+text = "+0.5/s | Coste: 50"
+
+[node name="GradasButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2116183016]
+layout_mode = 2
+text = "Mejorar"
+
+[node name="TiendaPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1056527277]
+layout_mode = 2
+
+[node name="TiendaTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=1330464910]
+layout_mode = 2
+text = "🏪 Tienda — Nivel 1"
+
+[node name="TiendaInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=2139964849]
+layout_mode = 2
+text = "+0.3/s | Coste: 40"
+
+[node name="TiendaButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=749813144]
+layout_mode = 2
+text = "Mejorar"
 
 [node name="Liga" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=353984381]
 visible = false
 layout_mode = 2
+script = ExtResource("4_rarhs")
 metadata/_tab_index = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Liga" unique_id=1909392134]
+layout_mode = 2
+
+[node name="JornadaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1589876121]
+layout_mode = 2
+text = "Jornada 1 de 5"
+
+[node name="PuntosLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1727921898]
+layout_mode = 2
+text = "Puntos: 0"
+
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1868134081]
+layout_mode = 2
+text = "⚽ Jugar Partido"
+
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
+layout_mode = 2
+
+[node name="ClasificacionLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=398652465]
+layout_mode = 2
