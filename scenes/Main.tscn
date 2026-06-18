@@ -114,5 +114,6 @@ text = "⚽ Jugar Partido"
 [node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
 layout_mode = 2
 
-[node name="ClasificacionLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=398652465]
+[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=278952168]
 layout_mode = 2
+columns = 6
