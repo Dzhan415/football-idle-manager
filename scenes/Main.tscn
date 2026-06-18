@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://da1so2plne8gr"]
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
+[ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
 
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
@@ -30,14 +31,26 @@ layout_mode = 2
 [node name="TabContainer" type="TabContainer" parent="CanvasLayer/UI" unique_id=635755292]
 layout_mode = 2
 size_flags_vertical = 3
-current_tab = 1
+current_tab = 0
 
 [node name="Club" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=720021459]
-visible = false
 layout_mode = 2
+script = ExtResource("2_rvslj")
 metadata/_tab_index = 0
 
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Club" unique_id=934425551]
+layout_mode = 2
+
+[node name="TituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=1860536398]
+layout_mode = 2
+text = "Tu Club"
+
+[node name="ClickButton" type="Button" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=727398177]
+layout_mode = 2
+text = "+1 Ficha"
+
 [node name="Estadio" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=403023128]
+visible = false
 layout_mode = 2
 metadata/_tab_index = 1
 
