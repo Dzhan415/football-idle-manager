@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
 [ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
 [ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
+[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
 
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
@@ -92,4 +93,26 @@ text = "Mejorar"
 [node name="Liga" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=353984381]
 visible = false
 layout_mode = 2
+script = ExtResource("4_rarhs")
 metadata/_tab_index = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Liga" unique_id=1909392134]
+layout_mode = 2
+
+[node name="JornadaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1589876121]
+layout_mode = 2
+text = "Jornada 1 de 5"
+
+[node name="PuntosLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1727921898]
+layout_mode = 2
+text = "Puntos: 0"
+
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1868134081]
+layout_mode = 2
+text = "⚽ Jugar Partido"
+
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
+layout_mode = 2
+
+[node name="ClasificacionLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=398652465]
+layout_mode = 2
