@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
 [ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
+[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
 
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
@@ -52,7 +53,41 @@ text = "+1 Ficha"
 [node name="Estadio" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=403023128]
 visible = false
 layout_mode = 2
+script = ExtResource("3_0bbpv")
 metadata/_tab_index = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio" unique_id=1459428660]
+layout_mode = 2
+
+[node name="GradasPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1296919267]
+layout_mode = 2
+
+[node name="GradasTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=990251243]
+layout_mode = 2
+text = "🏟️ Gradas — Nivel 1"
+
+[node name="GradasInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2074387321]
+layout_mode = 2
+text = "+0.5/s | Coste: 50"
+
+[node name="GradasButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2116183016]
+layout_mode = 2
+text = "Mejorar"
+
+[node name="TiendaPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1056527277]
+layout_mode = 2
+
+[node name="TiendaTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=1330464910]
+layout_mode = 2
+text = "🏪 Tienda — Nivel 1"
+
+[node name="TiendaInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=2139964849]
+layout_mode = 2
+text = "+0.3/s | Coste: 40"
+
+[node name="TiendaButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=749813144]
+layout_mode = 2
+text = "Mejorar"
 
 [node name="Liga" type="MarginContainer" parent="CanvasLayer/UI/TabContainer" unique_id=353984381]
 visible = false
