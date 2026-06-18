@@ -1,4 +1,3 @@
-# scripts/GameManager.gd
 extends Node
 
 # ─────────────────────────────────────────
@@ -6,6 +5,8 @@ extends Node
 # ─────────────────────────────────────────
 var fichas: float = 0.0
 var tokens: int = 0
+var offline_fichas_pendientes: float = 0.0   # ← NUEVO
+var offline_segundos_pendientes: int = 0     # ← NUEVO
 
 # ─────────────────────────────────────────
 #  PRODUCCIÓN IDLE
@@ -51,14 +52,14 @@ var rivales: Array = [
 	{"nombre": "Racing Suburbio", "overall": 53, "puntos": 0},
 ]
 
-signal partido_jugado(resultado: Dictionary)
-
 # ─────────────────────────────────────────
 #  SEÑALES (avisan a la UI cuando algo cambia)
 # ─────────────────────────────────────────
+signal partido_jugado(resultado: Dictionary)
 signal fichas_actualizadas(cantidad: float)
 signal produccion_actualizada(fps: float)
 signal estadio_mejorado(edificio: String, nivel: int)
+signal offline_earnings_recibidas(fichas_ganadas: float, segundos: int)  # ← NUEVA
 
 
 # ─────────────────────────────────────────
@@ -254,7 +255,8 @@ func guardar() -> void:
 		"partidos_perdidos": partidos_perdidos,
 		"goles_favor": goles_favor,
 		"goles_contra": goles_contra,
-		"rivales": rivales
+		"rivales": rivales,
+		"tiempo_cierre": Time.get_unix_time_from_system()  # ← NUEVO
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -273,18 +275,36 @@ func cargar() -> void:
 	if datos == null:
 		return  # archivo corrupto, empezamos de cero
 
-	fichas            = datos.get("fichas", 0.0)
-	tokens            = datos.get("tokens", 0)
-	gradas_nivel      = datos.get("gradas_nivel", 1)
-	tienda_nivel      = datos.get("tienda_nivel", 1)
-	overall_equipo    = datos.get("overall_equipo", 50)
-	division          = datos.get("division", 5)
-	temporada         = datos.get("temporada", 1)
-	jornada_actual    = datos.get("jornada_actual", 0)
-	puntos            = datos.get("puntos", 0)
-	partidos_ganados  = datos.get("partidos_ganados", 0)
+	fichas             = datos.get("fichas", 0.0)
+	tokens             = datos.get("tokens", 0)
+	gradas_nivel       = datos.get("gradas_nivel", 1)
+	tienda_nivel       = datos.get("tienda_nivel", 1)
+	overall_equipo     = datos.get("overall_equipo", 50)
+	division           = datos.get("division", 5)
+	temporada          = datos.get("temporada", 1)
+	jornada_actual     = datos.get("jornada_actual", 0)
+	puntos             = datos.get("puntos", 0)
+	partidos_ganados   = datos.get("partidos_ganados", 0)
 	partidos_empatados = datos.get("partidos_empatados", 0)
-	partidos_perdidos = datos.get("partidos_perdidos", 0)
-	goles_favor       = datos.get("goles_favor", 0)
-	goles_contra      = datos.get("goles_contra", 0)
-	rivales           = datos.get("rivales", rivales)
+	partidos_perdidos  = datos.get("partidos_perdidos", 0)
+	goles_favor        = datos.get("goles_favor", 0)
+	goles_contra       = datos.get("goles_contra", 0)
+	rivales            = datos.get("rivales", rivales)
+
+	# ── Offline earnings ──────────────────────────────────────────── ← NUEVO
+	var tiempo_cierre: float = datos.get("tiempo_cierre", 0.0)
+	if tiempo_cierre > 0:
+		var ahora: float = Time.get_unix_time_from_system()
+		var segundos_offline: int = int(ahora - tiempo_cierre)
+
+		# Cap de 8 horas para no romper el balance
+		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
+		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
+
+		if segundos_offline > 60:  # solo si estuvo cerrado más de 1 minuto
+			recalcular_produccion()  # aseguramos que fps es correcto antes de calcular
+			var fichas_offline: float = fichas_por_segundo * segundos_offline
+			añadir_fichas(fichas_offline)
+			offline_fichas_pendientes = fichas_offline        # ← NUEVO
+			offline_segundos_pendientes = segundos_offline    # ← NUEVO
+			emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
