@@ -1,10 +1,15 @@
 [gd_scene format=3 uid="uid://da1so2plne8gr"]
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
+[ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="2_c01mt"]
 [ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
 [ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
 [ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
 [ext_resource type="Script" uid="uid://b81cnsb8u2rpp" path="res://scenes/MercadoTab.gd" id="5_vcsgt"]
+
+[sub_resource type="Theme" id="Theme_nxtc6"]
+default_font = ExtResource("2_c01mt")
+default_font_size = 16
 
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
@@ -17,6 +22,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = SubResource("Theme_nxtc6")
 
 [node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1083778014]
 layout_mode = 2

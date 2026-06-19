@@ -179,7 +179,8 @@ func mejorar_tienda() -> bool:
 func _verificar_rotacion_mercado() -> void:
 	var ahora: float = Time.get_unix_time_from_system()
 	var tiempo_transcurrido: float = ahora - tiempo_ultima_rotacion
-	if mercado_jugadores.is_empty() or tiempo_transcurrido >= ROTACION_MERCADO_SEGUNDOS:
+	# Primera vez que se abre el juego, o han pasado 8h
+	if tiempo_ultima_rotacion == 0.0 or tiempo_transcurrido >= ROTACION_MERCADO_SEGUNDOS:
 		generar_mercado()
 
 # Genera 3 jugadores aleatorios escalados al overall actual del equipo
