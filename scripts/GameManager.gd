@@ -1,3 +1,4 @@
+# scripts/GameManager.gd
 extends Node
 
 # ─────────────────────────────────────────
@@ -13,10 +14,9 @@ var offline_segundos_pendientes: int = 0
 # ─────────────────────────────────────────
 var fichas_por_segundo: float = 0.0
 
-# Constantes de producción base por nivel de edificio
-const PRODUCCION_BASE: float    = 0.2  # mínimo siempre activo
-const BONUS_GRADAS: float       = 0.5  # fichas/s que añade cada nivel de Gradas
-const BONUS_TIENDA: float       = 0.3  # fichas/s que añade cada nivel de Tienda
+const PRODUCCION_BASE: float = 0.2
+const BONUS_GRADAS: float    = 0.5
+const BONUS_TIENDA: float    = 0.3
 
 # ─────────────────────────────────────────
 #  ESTADIO
@@ -24,14 +24,14 @@ const BONUS_TIENDA: float       = 0.3  # fichas/s que añade cada nivel de Tiend
 var gradas_nivel: int = 1
 var tienda_nivel: int = 1
 
-const COSTE_BASE_GRADAS: int = 50  # coste nivel 1→2 (se multiplica por nivel)
+const COSTE_BASE_GRADAS: int = 50
 const COSTE_BASE_TIENDA: int = 40
 
 # ─────────────────────────────────────────
 #  EQUIPO Y LIGA
 # ─────────────────────────────────────────
 var overall_equipo: int = 50
-var division: int = 5          # 5 = barrio, 1 = élite
+var division: int = 5
 var temporada: int = 1
 var jornada_actual: int = 0
 var puntos: int = 0
@@ -43,7 +43,6 @@ var goles_contra: int = 0
 
 # ─────────────────────────────────────────
 #  RIVALES IA
-#  CAMBIO: añadidos pg, pe, pp, gf, gc para trackear sus estadísticas reales
 # ─────────────────────────────────────────
 var rivales: Array = [
 	{"nombre": "FC Vecindario",   "overall": 48, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
@@ -54,13 +53,33 @@ var rivales: Array = [
 ]
 
 # ─────────────────────────────────────────
-#  SEÑALES (avisan a la UI cuando algo cambia)
+#  MERCADO DE JUGADORES (NUEVO)
+# ─────────────────────────────────────────
+var mercado_jugadores: Array = []
+var tiempo_ultima_rotacion: float = 0.0
+
+const JUGADORES_EN_MERCADO: int    = 3
+const ROTACION_MERCADO_SEGUNDOS: int = 8 * 3600  # 8 horas
+
+# Pool de nombres para generar jugadores aleatorios
+const NOMBRES_JUGADORES: Array = [
+	"Ramos", "García", "López", "Martínez", "Fernández",
+	"González", "Sánchez", "Pérez", "Díaz", "Torres",
+	"Jiménez", "Moreno", "Muñoz", "Álvarez", "Romero",
+	"Alonso", "Gutiérrez", "Navarro", "Serrano", "Molina",
+	"Castro", "Ortega", "Delgado", "Vega", "Rubio"
+]
+
+# ─────────────────────────────────────────
+#  SEÑALES
 # ─────────────────────────────────────────
 signal partido_jugado(resultado: Dictionary)
 signal fichas_actualizadas(cantidad: float)
 signal produccion_actualizada(fps: float)
 signal estadio_mejorado(edificio: String, nivel: int)
 signal offline_earnings_recibidas(fichas_ganadas: float, segundos: int)
+signal mercado_actualizado        # NUEVO
+signal overall_actualizado(nuevo_overall: int)  # NUEVO
 
 
 # ─────────────────────────────────────────
@@ -70,6 +89,7 @@ func _ready() -> void:
 	cargar()
 	recalcular_produccion()
 	_iniciar_idle_timer()
+	_verificar_rotacion_mercado()  # NUEVO: genera mercado si está vacío o caducado
 
 
 func _notification(what: int) -> void:
@@ -152,6 +172,64 @@ func mejorar_tienda() -> bool:
 
 
 # ─────────────────────────────────────────
+#  MERCADO DE JUGADORES (NUEVO)
+# ─────────────────────────────────────────
+
+# Comprueba si han pasado 8h y rota el mercado si toca
+func _verificar_rotacion_mercado() -> void:
+	var ahora: float = Time.get_unix_time_from_system()
+	var tiempo_transcurrido: float = ahora - tiempo_ultima_rotacion
+	if mercado_jugadores.is_empty() or tiempo_transcurrido >= ROTACION_MERCADO_SEGUNDOS:
+		generar_mercado()
+
+# Genera 3 jugadores aleatorios escalados al overall actual del equipo
+func generar_mercado() -> void:
+	mercado_jugadores.clear()
+	for i in JUGADORES_EN_MERCADO:
+		var overall_jugador: int = randi_range(
+			max(30, overall_equipo - 2),   # mínimo ligeramente peor que tú
+			overall_equipo + 10            # máximo bastante mejor que tú
+		)
+		# Precio escala con cuánto mejora al equipo: igual = barato, mejor = caro
+		var diferencia: int = max(0, overall_jugador - overall_equipo)
+		var precio: int = 50 + diferencia * 25
+
+		mercado_jugadores.append({
+			"nombre": NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"overall": overall_jugador,
+			"precio": precio
+		})
+
+	tiempo_ultima_rotacion = Time.get_unix_time_from_system()
+	emit_signal("mercado_actualizado")
+
+# Ficha al jugador en el índice dado. Devuelve true si se pudo pagar
+func fichar_jugador(indice: int) -> bool:
+	if indice >= mercado_jugadores.size():
+		return false
+
+	var jugador = mercado_jugadores[indice]
+	if not gastar_fichas(jugador["precio"]):
+		return false
+
+	# El overall del equipo sube según la diferencia con el jugador fichado
+	# Mínimo +1 siempre, más si el jugador es mucho mejor
+	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 3.0))
+	overall_equipo = min(99, overall_equipo + mejora)
+
+	mercado_jugadores.remove_at(indice)
+	emit_signal("mercado_actualizado")
+	emit_signal("overall_actualizado", overall_equipo)
+	return true
+
+# Segundos que quedan para la próxima rotación (para mostrarlo en la UI)
+func segundos_para_rotacion() -> int:
+	var ahora: float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion
+	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
+
+
+# ─────────────────────────────────────────
 #  SIMULACIÓN DE PARTIDOS
 # ─────────────────────────────────────────
 func simular_partido() -> Dictionary:
@@ -161,16 +239,14 @@ func simular_partido() -> Dictionary:
 	var rival = rivales[jornada_actual]
 
 	var diferencia = overall_equipo - rival["overall"]
-	var prob_victoria = 0.45 + diferencia * 0.01
-	prob_victoria = clamp(prob_victoria, 0.1, 0.9)
+	var prob_victoria = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
 
 	var tirada = randf()
 	var resultado_texto: String
-	var goles_local = randi_range(0, 3)
-	var goles_visitante = randi_range(0, 3)
+	var goles_local: int
+	var goles_visitante: int
 
 	if tirada < prob_victoria:
-		# Jugador gana → rival pierde
 		goles_local      = randi_range(1, 4)
 		goles_visitante  = randi_range(0, goles_local - 1)
 		puntos           += 3
@@ -178,7 +254,6 @@ func simular_partido() -> Dictionary:
 		resultado_texto  = "victoria"
 		rival["pp"]      += 1
 	elif tirada < prob_victoria + 0.2:
-		# Empate
 		goles_local        = randi_range(0, 3)
 		goles_visitante    = goles_local
 		puntos             += 1
@@ -187,7 +262,6 @@ func simular_partido() -> Dictionary:
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
 	else:
-		# Jugador pierde → rival gana
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
 		partidos_perdidos += 1
@@ -195,16 +269,12 @@ func simular_partido() -> Dictionary:
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
 
-	# Goles del rival (él era el visitante)
 	rival["gf"] += goles_visitante
 	rival["gc"] += goles_local
-
-	goles_favor += goles_local
+	goles_favor  += goles_local
 	goles_contra += goles_visitante
 
-	# CAMBIO: los demás rivales juegan entre ellos esta misma jornada
 	simular_jornada_rivales(jornada_actual)
-
 	jornada_actual += 1
 
 	var recompensa = 10
@@ -220,63 +290,52 @@ func simular_partido() -> Dictionary:
 		"goles_visitante": goles_visitante,
 		"resultado": resultado_texto,
 		"recompensa": recompensa,
-		"jornada": jornada_actual + 1
+		"jornada": jornada_actual
 	}
 
 	emit_signal("partido_jugado", resultado)
 	return resultado
 
 
-# NUEVO: simula los partidos entre rivales en la misma jornada que juega el jugador
 func simular_jornada_rivales(indice_rival_jugador: int) -> void:
-	# Cogemos los rivales que NO juegan contra el jugador esta jornada
 	var disponibles: Array = []
 	for i in range(rivales.size()):
 		if i != indice_rival_jugador:
 			disponibles.append(i)
-
-	# Los mezclamos aleatoriamente para que los emparejamientos sean distintos cada jornada
 	disponibles.shuffle()
-
-	# Los emparejamos de 2 en 2 (con 5 rivales, quedan 4 disponibles → 2 partidos)
 	for i in range(0, disponibles.size() - 1, 2):
 		_simular_partido_rival(disponibles[i], disponibles[i + 1])
 
 
-# NUEVO: simula un partido entre dos rivales y actualiza sus estadísticas
 func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 	var local     = rivales[idx_local]
 	var visitante = rivales[idx_visitante]
 
-	var diferencia    = local["overall"] - visitante["overall"]
-	var prob_victoria = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
+	var dif           = local["overall"] - visitante["overall"]
+	var prob_victoria = clamp(0.45 + dif * 0.01, 0.1, 0.9)
 	var tirada        = randf()
-
 	var goles_local: int
 	var goles_visitante: int
 
 	if tirada < prob_victoria:
-		# Victoria del local
 		goles_local     = randi_range(1, 4)
 		goles_visitante = randi_range(0, goles_local - 1)
 		local["puntos"] += 3
 		local["pg"]     += 1
 		visitante["pp"] += 1
 	elif tirada < prob_victoria + 0.2:
-		# Empate
-		goles_local     = randi_range(0, 3)
-		goles_visitante = goles_local
+		goles_local         = randi_range(0, 3)
+		goles_visitante     = goles_local
 		local["puntos"]     += 1
 		visitante["puntos"] += 1
-		local["pe"]     += 1
-		visitante["pe"] += 1
+		local["pe"]         += 1
+		visitante["pe"]     += 1
 	else:
-		# Victoria del visitante
-		goles_visitante = randi_range(1, 4)
-		goles_local     = randi_range(0, goles_visitante - 1)
+		goles_visitante     = randi_range(1, 4)
+		goles_local         = randi_range(0, goles_visitante - 1)
 		visitante["puntos"] += 3
-		visitante["pg"] += 1
-		local["pp"]     += 1
+		visitante["pg"]     += 1
+		local["pp"]         += 1
 
 	local["gf"]     += goles_local
 	local["gc"]     += goles_visitante
@@ -284,7 +343,6 @@ func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 	visitante["gc"] += goles_local
 
 
-# CAMBIO: get_clasificacion ahora usa las stats reales de los rivales
 func get_clasificacion() -> Array:
 	var tabla = []
 	tabla.append({
@@ -332,6 +390,8 @@ func guardar() -> void:
 		"goles_favor": goles_favor,
 		"goles_contra": goles_contra,
 		"rivales": rivales,
+		"mercado_jugadores": mercado_jugadores,           # NUEVO
+		"tiempo_ultima_rotacion": tiempo_ultima_rotacion, # NUEVO
 		"tiempo_cierre": Time.get_unix_time_from_system()
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
@@ -351,23 +411,25 @@ func cargar() -> void:
 	if datos == null:
 		return
 
-	fichas             = datos.get("fichas", 0.0)
-	tokens             = datos.get("tokens", 0)
-	gradas_nivel       = datos.get("gradas_nivel", 1)
-	tienda_nivel       = datos.get("tienda_nivel", 1)
-	overall_equipo     = datos.get("overall_equipo", 50)
-	division           = datos.get("division", 5)
-	temporada          = datos.get("temporada", 1)
-	jornada_actual     = datos.get("jornada_actual", 0)
-	puntos             = datos.get("puntos", 0)
-	partidos_ganados   = datos.get("partidos_ganados", 0)
-	partidos_empatados = datos.get("partidos_empatados", 0)
-	partidos_perdidos  = datos.get("partidos_perdidos", 0)
-	goles_favor        = datos.get("goles_favor", 0)
-	goles_contra       = datos.get("goles_contra", 0)
-	rivales            = datos.get("rivales", rivales)
+	fichas                 = datos.get("fichas", 0.0)
+	tokens                 = datos.get("tokens", 0)
+	gradas_nivel           = datos.get("gradas_nivel", 1)
+	tienda_nivel           = datos.get("tienda_nivel", 1)
+	overall_equipo         = datos.get("overall_equipo", 50)
+	division               = datos.get("division", 5)
+	temporada              = datos.get("temporada", 1)
+	jornada_actual         = datos.get("jornada_actual", 0)
+	puntos                 = datos.get("puntos", 0)
+	partidos_ganados       = datos.get("partidos_ganados", 0)
+	partidos_empatados     = datos.get("partidos_empatados", 0)
+	partidos_perdidos      = datos.get("partidos_perdidos", 0)
+	goles_favor            = datos.get("goles_favor", 0)
+	goles_contra           = datos.get("goles_contra", 0)
+	rivales                = datos.get("rivales", rivales)
+	mercado_jugadores      = datos.get("mercado_jugadores", [])       # NUEVO
+	tiempo_ultima_rotacion = datos.get("tiempo_ultima_rotacion", 0.0) # NUEVO
 
-	# ── Migración: saves antiguos sin stats de rivales ────
+	# ── Migración: saves antiguos sin stats de rivales ────────────────
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
 		if not r.has("pe"): r["pe"] = 0
@@ -390,4 +452,4 @@ func cargar() -> void:
 			añadir_fichas(fichas_offline)
 			offline_fichas_pendientes   = fichas_offline
 			offline_segundos_pendientes = segundos_offline
-	
+			emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
