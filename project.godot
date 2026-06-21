@@ -27,3 +27,4 @@ GameManager="*uid://bfsasada8tfjk"
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0.05882353, 0.2901961, 0.14117648, 1)
