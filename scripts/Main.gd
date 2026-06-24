@@ -11,7 +11,7 @@ func _ready() -> void:
 	_mostrar_offline_earnings()  # ← NUEVO
 
 func _on_fichas_actualizadas(cantidad: float) -> void:
-	fichas_label.text = "💵 " + _fmt(cantidad)
+	fichas_label.text = _fmt(cantidad)
 
 func _on_produccion_actualizada(fps: float) -> void:
 	fps_label.text = "+%.2f/s" % fps
@@ -33,7 +33,7 @@ func _mostrar_offline_earnings() -> void:
 
 	var dialog := AcceptDialog.new()
 	dialog.title = "¡Bienvenido de vuelta!"
-	dialog.dialog_text = "⏱ Estuviste fuera %s\n💵 Ganaste %s fichas" % [tiempo_texto, _fmt(fichas)]
+	dialog.dialog_text = "Estuviste fuera %s\nGanaste %s fichas" % [tiempo_texto, _fmt(fichas)]
 	add_child(dialog)
 	dialog.popup_centered()
 
