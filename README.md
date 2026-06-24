@@ -16,12 +16,12 @@ El jugador empieza con un equipo de barrio, ficha jugadores, mejora el estadio y
 ## 📁 Estructura del proyecto
 - `scenes/` → Escenas de Godot
 - `scripts/` → Scripts GDScript
-- `ui/` → Elementos de interfaz
+- `assets/` → Fuentes, imágenes y recursos visuales
 - `docs/` → GDD y documentación
 
 ## 🗺️ Fases de desarrollo
 - ✅ Fase 1: Game Design Document
-- 🔄 Fase 2: Prototipo jugable
-- ⏳ Fase 3: MVP completo
-- ⏳ Fase 4: Polish y arte
+- ✅ Fase 2: Prototipo jugable
+- ✅ Fase 3: MVP completo
+- 🔄 Fase 4: Polish y arte
 - ⏳ Fase 5: Publicación

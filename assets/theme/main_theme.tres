@@ -1,0 +1,10 @@
+[gd_resource type="Theme" format=3 uid="uid://crpfk0a5dg0km"]
+
+[ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="1_e04sg"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_e04sg"]
+
+[resource]
+default_font = ExtResource("1_e04sg")
+default_font_size = 16
+Panel/styles/panel = SubResource("StyleBoxFlat_e04sg")

@@ -1,5 +1,5 @@
 # scripts/LigaTab.gd
-extends MarginContainer
+extends PanelContainer
 
 @onready var jornada_label: Label            = $VBoxContainer/JornadaLabel
 @onready var puntos_label: Label             = $VBoxContainer/PuntosLabel

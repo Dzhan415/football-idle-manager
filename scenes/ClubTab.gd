@@ -1,5 +1,5 @@
 # scripts/ClubTab.gd
-extends MarginContainer
+extends PanelContainer
 
 @onready var click_button: Button = $VBoxContainer/ClickButton
 
