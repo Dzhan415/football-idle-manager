@@ -1,5 +1,5 @@
 # scripts/MercadoTab.gd
-extends MarginContainer
+extends PanelContainer
 
 @onready var overall_label: Label   = $VBoxContainer/OverallLabel
 @onready var rotacion_label: Label  = $VBoxContainer/RotacionLabel

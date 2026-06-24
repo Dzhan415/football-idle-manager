@@ -1,5 +1,5 @@
 # scripts/EstadioTab.gd
-extends MarginContainer
+extends PanelContainer
 
 @onready var gradas_titulo: Label  = $VBoxContainer/GradasPanel/GradasTituloLabel
 @onready var gradas_info: Label    = $VBoxContainer/GradasPanel/GradasInfoLabel
