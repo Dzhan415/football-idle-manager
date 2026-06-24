@@ -15,6 +15,9 @@
 default_font = ExtResource("2_c01mt")
 default_font_size = 16
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wp0k4"]
+bg_color = Color(0.039215688, 0.08627451, 0.15686275, 0.8627451)
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lhr70"]
 bg_color = Color(0.05882353, 0.2901961, 0.14117648, 0.8235294)
 
@@ -37,10 +40,10 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = SubResource("Theme_nxtc6")
 
-[node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1083778014]
+[node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1779155938]
 layout_mode = 2
 size_flags_vertical = 0
-theme_override_styles/panel = ExtResource("4_lhr70")
+theme_override_styles/panel = SubResource("StyleBoxFlat_wp0k4")
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/UI/TopBar" unique_id=925574513]
 layout_mode = 2

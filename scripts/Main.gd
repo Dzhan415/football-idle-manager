@@ -8,7 +8,8 @@ func _ready() -> void:
 	GameManager.produccion_actualizada.connect(_on_produccion_actualizada)
 	_on_fichas_actualizadas(GameManager.fichas)
 	_on_produccion_actualizada(GameManager.fichas_por_segundo)
-	_mostrar_offline_earnings()  # ← NUEVO
+	_mostrar_offline_earnings()
+	fps_label.add_theme_color_override("font_color", Color("#F4C430"))
 
 func _on_fichas_actualizadas(cantidad: float) -> void:
 	fichas_label.text = _fmt(cantidad)
