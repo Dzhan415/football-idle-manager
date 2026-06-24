@@ -15,6 +15,9 @@
 default_font = ExtResource("2_c01mt")
 default_font_size = 16
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lhr70"]
+bg_color = Color(0.05882353, 0.2901961, 0.14117648, 0.8235294)
+
 [node name="Main" type="Node" unique_id=64779774]
 script = ExtResource("1_elqb8")
 
@@ -59,6 +62,7 @@ layout_mode = 2
 [node name="TabContainer" type="TabContainer" parent="CanvasLayer/UI" unique_id=635755292]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_lhr70")
 current_tab = 0
 
 [node name="Club" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=681212867]
