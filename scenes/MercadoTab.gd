@@ -107,7 +107,7 @@ func _crear_tarjeta(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	var coin_icon = TextureRect.new()
 	coin_icon.texture = load("res://assets/images/coin_gold.png")
-	coin_icon.custom_minimum_size = Vector2(20, 20)
+	coin_icon.custom_minimum_size = Vector2(24, 24)
 	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	precio_box.add_child(coin_icon)
 
