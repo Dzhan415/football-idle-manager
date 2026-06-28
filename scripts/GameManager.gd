@@ -39,8 +39,8 @@ const COSTE_BASE_GRADAS: int      = 50
 const COSTE_BASE_TIENDA: int      = 150
 const COSTE_BASE_CAFETERIA: int   = 350
 const COSTE_BASE_SALA_PRENSA: int = 800
-const COSTE_BASE_PALCO_VIP: int   = 1800   # coste por mejora tras desbloqueo
-const COSTE_BASE_ACADEMIA: int    = 3500   # coste por mejora tras desbloqueo
+const COSTE_BASE_PALCO_VIP: int   = 1800
+const COSTE_BASE_ACADEMIA: int    = 3500
 
 const COSTE_TOKEN_PALCO_VIP: int  = 5
 const COSTE_TOKEN_ACADEMIA: int   = 10
@@ -49,7 +49,7 @@ const COSTE_TOKEN_ACADEMIA: int   = 10
 #  EQUIPO Y LIGA
 # ─────────────────────────────────────────
 var overall_equipo: int = 45
-var nivel_division: int = 1    # 1 = Div5·III ... 15 = Div1·I
+var nivel_division: int = 1
 var temporada: int      = 1
 var jornada_actual: int = 0
 var puntos: int         = 0
@@ -59,25 +59,35 @@ var partidos_perdidos: int  = 0
 var goles_favor: int  = 0
 var goles_contra: int = 0
 
+# ── NUEVO: Historial ───────────────────────────────────────────────────────────
+var racha_actual: int            = 0   # victorias consecutivas en curso
+var racha_maxima: int            = 0   # mejor racha de todos los tiempos
+var ascensos_totales: int        = 0   # veces que ha ascendido
+var descensos_totales: int       = 0   # veces que ha descendido
+var trofeos: int                 = 0   # veces que ha terminado 1º (campeón)
+var mejor_division_alcanzada: int = 1  # nivel_division más alto conseguido
+var partidos_totales: int        = 0   # partidos jugados en toda la historia
+# ──────────────────────────────────────────────────────────────────────────────
+
 # ─────────────────────────────────────────
 #  CONFIGURACIÓN DE DIVISIONES
 # ─────────────────────────────────────────
 const CONFIG_DIVISIONES: Array = [
-	{"equipos":  6, "ovr_min": 48, "ovr_max": 52},  # Div5·III
-	{"equipos":  6, "ovr_min": 51, "ovr_max": 55},  # Div5·II
-	{"equipos":  6, "ovr_min": 54, "ovr_max": 58},  # Div5·I
-	{"equipos":  8, "ovr_min": 57, "ovr_max": 61},  # Div4·III
-	{"equipos":  8, "ovr_min": 60, "ovr_max": 64},  # Div4·II
-	{"equipos":  8, "ovr_min": 63, "ovr_max": 67},  # Div4·I
-	{"equipos": 10, "ovr_min": 66, "ovr_max": 70},  # Div3·III
-	{"equipos": 10, "ovr_min": 69, "ovr_max": 73},  # Div3·II
-	{"equipos": 10, "ovr_min": 72, "ovr_max": 76},  # Div3·I
-	{"equipos": 12, "ovr_min": 75, "ovr_max": 79},  # Div2·III
-	{"equipos": 12, "ovr_min": 78, "ovr_max": 82},  # Div2·II
-	{"equipos": 12, "ovr_min": 81, "ovr_max": 85},  # Div2·I
-	{"equipos": 14, "ovr_min": 84, "ovr_max": 88},  # Div1·III
-	{"equipos": 14, "ovr_min": 87, "ovr_max": 91},  # Div1·II
-	{"equipos": 14, "ovr_min": 90, "ovr_max": 95},  # Div1·I
+	{"equipos":  6, "ovr_min": 48, "ovr_max": 52},
+	{"equipos":  6, "ovr_min": 51, "ovr_max": 55},
+	{"equipos":  6, "ovr_min": 54, "ovr_max": 58},
+	{"equipos":  8, "ovr_min": 57, "ovr_max": 61},
+	{"equipos":  8, "ovr_min": 60, "ovr_max": 64},
+	{"equipos":  8, "ovr_min": 63, "ovr_max": 67},
+	{"equipos": 10, "ovr_min": 66, "ovr_max": 70},
+	{"equipos": 10, "ovr_min": 69, "ovr_max": 73},
+	{"equipos": 10, "ovr_min": 72, "ovr_max": 76},
+	{"equipos": 12, "ovr_min": 75, "ovr_max": 79},
+	{"equipos": 12, "ovr_min": 78, "ovr_max": 82},
+	{"equipos": 12, "ovr_min": 81, "ovr_max": 85},
+	{"equipos": 14, "ovr_min": 84, "ovr_max": 88},
+	{"equipos": 14, "ovr_min": 87, "ovr_max": 91},
+	{"equipos": 14, "ovr_min": 90, "ovr_max": 95},
 ]
 
 const POOL_NOMBRES_CLUBES: Array = [
@@ -100,11 +110,11 @@ var rivales: Array = []
 # ─────────────────────────────────────────
 #  MERCADO DE JUGADORES
 # ─────────────────────────────────────────
-var mercado_jugadores: Array     = []
+var mercado_jugadores: Array      = []
 var tiempo_ultima_rotacion: float = 0.0
 
-const JUGADORES_EN_MERCADO: int       = 3
-const ROTACION_MERCADO_SEGUNDOS: int  = 8 * 3600
+const JUGADORES_EN_MERCADO: int      = 3
+const ROTACION_MERCADO_SEGUNDOS: int = 8 * 3600
 
 const NOMBRES_JUGADORES: Array = [
 	"Ramos", "García", "López", "Martínez", "Fernández",
@@ -200,8 +210,6 @@ func gastar_fichas(cantidad: float) -> bool:
 # ─────────────────────────────────────────
 #  ESTADIO — costes y mejoras
 # ─────────────────────────────────────────
-
-# Fórmula exponencial ×1.8 por nivel
 func _coste_exponencial(base: int, nivel: int) -> int:
 	return int(base * pow(1.8, nivel - 1))
 
@@ -289,9 +297,9 @@ func mejorar_academia() -> bool:
 #  DIVISIONES
 # ─────────────────────────────────────────
 func get_nombre_division() -> String:
-	var div_num: int  = 5 - ((nivel_division - 1) / 3)
-	var sub_idx: int  = (nivel_division - 1) % 3
-	var sub_nombres   = ["III", "II", "I"]
+	var div_num: int = 5 - ((nivel_division - 1) / 3)
+	var sub_idx: int = (nivel_division - 1) % 3
+	var sub_nombres  = ["III", "II", "I"]
 	return "División %d·%s" % [div_num, sub_nombres[sub_idx]]
 
 func _generar_rivales() -> void:
@@ -325,14 +333,19 @@ func _calcular_fin_temporada() -> void:
 
 	if posicion == 1 and nivel_division < 15:
 		nivel_division += 1
-		# Bonus escalado: 150 × 1.6^(nuevo_nivel - 1)
-		fichas_bonus = 150.0 * pow(1.6, nivel_division - 1)
+		fichas_bonus    = 150.0 * pow(1.6, nivel_division - 1)
 		añadir_fichas(fichas_bonus)
-		tokens_ganados  = 1
+		tokens_ganados += 1
 		tokens         += tokens_ganados
 		emit_signal("tokens_actualizados", tokens)
+		# ── NUEVO: actualizar historial de ascenso ──
+		ascensos_totales          += 1
+		trofeos                   += 1   # ascender como 1º = trofeo
+		mejor_division_alcanzada   = max(mejor_division_alcanzada, nivel_division)
 	elif posicion == total and nivel_division > 1:
-		nivel_division -= 1
+		nivel_division    -= 1
+		# ── NUEVO: actualizar historial de descenso ──
+		descensos_totales += 1
 
 	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados)
 
@@ -345,6 +358,7 @@ func nueva_temporada() -> void:
 	goles_favor        = 0
 	goles_contra       = 0
 	temporada          += 1
+	racha_actual       = 0
 	_generar_rivales()
 	guardar()
 
@@ -353,7 +367,7 @@ func nueva_temporada() -> void:
 #  MERCADO
 # ─────────────────────────────────────────
 func _verificar_rotacion_mercado() -> void:
-	var ahora:      float = Time.get_unix_time_from_system()
+	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion
 	if tiempo_ultima_rotacion == 0.0 or transcurrido >= ROTACION_MERCADO_SEGUNDOS:
 		generar_mercado()
@@ -389,7 +403,7 @@ func fichar_jugador(indice: int) -> bool:
 	return true
 
 func segundos_para_rotacion() -> int:
-	var ahora:       float = Time.get_unix_time_from_system()
+	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion
 	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
 
@@ -416,6 +430,9 @@ func simular_partido() -> Dictionary:
 		partidos_ganados += 1
 		resultado_texto  = "victoria"
 		rival["pp"]      += 1
+		# ── NUEVO: racha de victorias ──
+		racha_actual += 1
+		racha_maxima  = max(racha_maxima, racha_actual)
 	elif tirada < prob_victoria + 0.2:
 		goles_local        = randi_range(0, 3)
 		goles_visitante    = goles_local
@@ -424,6 +441,8 @@ func simular_partido() -> Dictionary:
 		resultado_texto    = "empate"
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
+		# ── NUEVO: empate corta la racha ──
+		racha_actual = 0
 	else:
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
@@ -431,11 +450,16 @@ func simular_partido() -> Dictionary:
 		resultado_texto   = "derrota"
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
+		# ── NUEVO: derrota corta la racha ──
+		racha_actual = 0
 
 	rival["gf"] += goles_visitante
 	rival["gc"] += goles_local
 	goles_favor  += goles_local
 	goles_contra += goles_visitante
+
+	# ── NUEVO: acumular partidos totales históricos ──
+	partidos_totales += 1
 
 	simular_jornada_rivales(jornada_actual)
 	jornada_actual += 1
@@ -492,7 +516,7 @@ func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 		goles_local     = randi_range(0, goles_visitante - 1)
 		visitante["puntos"] += 3; visitante["pg"] += 1; local["pp"] += 1
 
-	local["gf"] += goles_local;     local["gc"] += goles_visitante
+	local["gf"] += goles_local;         local["gc"] += goles_visitante
 	visitante["gf"] += goles_visitante; visitante["gc"] += goles_local
 
 
@@ -533,7 +557,15 @@ func guardar() -> void:
 		"goles_favor": goles_favor, "goles_contra": goles_contra,
 		"rivales": rivales, "mercado_jugadores": mercado_jugadores,
 		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
-		"tiempo_cierre": Time.get_unix_time_from_system()
+		"tiempo_cierre": Time.get_unix_time_from_system(),
+		# ── NUEVO: historial ──
+		"racha_actual":             racha_actual,
+		"racha_maxima":             racha_maxima,
+		"ascensos_totales":         ascensos_totales,
+		"descensos_totales":        descensos_totales,
+		"trofeos":                  trofeos,
+		"mejor_division_alcanzada": mejor_division_alcanzada,
+		"partidos_totales":         partidos_totales,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -550,29 +582,37 @@ func cargar() -> void:
 	if datos == null:
 		return
 
-	fichas                  = datos.get("fichas", 0.0)
-	tokens                  = datos.get("tokens", 0)
-	gradas_nivel            = datos.get("gradas_nivel", 1)
-	tienda_nivel            = datos.get("tienda_nivel", 1)
-	cafeteria_nivel         = datos.get("cafeteria_nivel", 1)
-	sala_prensa_nivel       = datos.get("sala_prensa_nivel", 1)
-	palco_vip_nivel         = datos.get("palco_vip_nivel", 1)
-	academia_nivel          = datos.get("academia_nivel", 1)
-	palco_vip_desbloqueado  = datos.get("palco_vip_desbloqueado", false)
-	academia_desbloqueada   = datos.get("academia_desbloqueada", false)
-	overall_equipo          = datos.get("overall_equipo", 45)
-	nivel_division          = datos.get("nivel_division", 1)
-	temporada               = datos.get("temporada", 1)
-	jornada_actual          = datos.get("jornada_actual", 0)
-	puntos                  = datos.get("puntos", 0)
-	partidos_ganados        = datos.get("partidos_ganados", 0)
-	partidos_empatados      = datos.get("partidos_empatados", 0)
-	partidos_perdidos       = datos.get("partidos_perdidos", 0)
-	goles_favor             = datos.get("goles_favor", 0)
-	goles_contra            = datos.get("goles_contra", 0)
-	rivales                 = datos.get("rivales", [])
-	mercado_jugadores       = datos.get("mercado_jugadores", [])
-	tiempo_ultima_rotacion  = datos.get("tiempo_ultima_rotacion", 0.0)
+	fichas                   = datos.get("fichas", 0.0)
+	tokens                   = datos.get("tokens", 0)
+	gradas_nivel             = datos.get("gradas_nivel", 1)
+	tienda_nivel             = datos.get("tienda_nivel", 1)
+	cafeteria_nivel          = datos.get("cafeteria_nivel", 1)
+	sala_prensa_nivel        = datos.get("sala_prensa_nivel", 1)
+	palco_vip_nivel          = datos.get("palco_vip_nivel", 1)
+	academia_nivel           = datos.get("academia_nivel", 1)
+	palco_vip_desbloqueado   = datos.get("palco_vip_desbloqueado", false)
+	academia_desbloqueada    = datos.get("academia_desbloqueada", false)
+	overall_equipo           = datos.get("overall_equipo", 45)
+	nivel_division           = datos.get("nivel_division", 1)
+	temporada                = datos.get("temporada", 1)
+	jornada_actual           = datos.get("jornada_actual", 0)
+	puntos                   = datos.get("puntos", 0)
+	partidos_ganados         = datos.get("partidos_ganados", 0)
+	partidos_empatados       = datos.get("partidos_empatados", 0)
+	partidos_perdidos        = datos.get("partidos_perdidos", 0)
+	goles_favor              = datos.get("goles_favor", 0)
+	goles_contra             = datos.get("goles_contra", 0)
+	rivales                  = datos.get("rivales", [])
+	mercado_jugadores        = datos.get("mercado_jugadores", [])
+	tiempo_ultima_rotacion   = datos.get("tiempo_ultima_rotacion", 0.0)
+	# ── NUEVO: historial (con valor por defecto para saves antiguos) ──
+	racha_actual             = datos.get("racha_actual", 0)
+	racha_maxima             = datos.get("racha_maxima", 0)
+	ascensos_totales         = datos.get("ascensos_totales", 0)
+	descensos_totales        = datos.get("descensos_totales", 0)
+	trofeos                  = datos.get("trofeos", 0)
+	mejor_division_alcanzada = datos.get("mejor_division_alcanzada", nivel_division)
+	partidos_totales         = datos.get("partidos_totales", 0)
 
 	# ── Migración: saves sin stats de rivales ─────────────────────────
 	for r in rivales:
@@ -583,9 +623,9 @@ func cargar() -> void:
 		if not r.has("gc"): r["gc"] = 0
 
 	# ── Offline earnings ──────────────────────────────────────────────
-	var tiempo_cierre: float = datos.get("tiempo_cierre", 0.0)
+	var tiempo_cierre: float  = datos.get("tiempo_cierre", 0.0)
 	if tiempo_cierre > 0:
-		var ahora: float         = Time.get_unix_time_from_system()
+		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_offline: int = int(ahora - tiempo_cierre)
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)

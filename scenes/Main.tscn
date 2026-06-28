@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
 [ext_resource type="Texture2D" uid="uid://bm16gu2n2dale" path="res://assets/images/escudo_cdm.png" id="5_jlsqs"]
 [ext_resource type="Script" uid="uid://b81cnsb8u2rpp" path="res://scenes/MercadoTab.gd" id="5_vcsgt"]
+[ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/HistorialTab.tscn" id="11_wp0k4"]
 
 [sub_resource type="Theme" id="Theme_nxtc6"]
 default_font = ExtResource("2_c01mt")
@@ -178,3 +179,8 @@ layout_mode = 2
 
 [node name="JugadoresContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Mercado/VBoxContainer" unique_id=741676378]
 layout_mode = 2
+
+[node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 4

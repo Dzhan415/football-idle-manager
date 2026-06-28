@@ -148,7 +148,7 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 		bonus_hbox.add_child(token_lbl)
 
 		var coin_img = TextureRect.new()
-		coin_img.texture             = load("res://assets/images/coin.png")
+		coin_img.texture             = load("res://assets/images/coin_gold.png")
 		coin_img.custom_minimum_size = Vector2(22, 22)
 		coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		bonus_hbox.add_child(coin_img)
