@@ -1,15 +1,14 @@
 # scripts/MercadoTab.gd
 extends PanelContainer
 
-@onready var overall_label: Label   = $VBoxContainer/OverallLabel
-@onready var rotacion_label: Label  = $VBoxContainer/RotacionLabel
+@onready var overall_label: Label              = $VBoxContainer/OverallLabel
+@onready var rotacion_label: Label             = $VBoxContainer/RotacionLabel
 @onready var jugadores_container: VBoxContainer = $VBoxContainer/JugadoresContainer
 
 func _ready() -> void:
 	GameManager.mercado_actualizado.connect(_actualizar_ui)
 	GameManager.overall_actualizado.connect(_on_overall_actualizado)
 	_actualizar_ui()
-	# Timer para actualizar la cuenta atrás cada segundo
 	var timer := Timer.new()
 	timer.wait_time = 1.0
 	timer.autostart = true
@@ -36,40 +35,35 @@ func _actualizar_cuenta_atras() -> void:
 		rotacion_label.text = "Nueva oferta en: %02dh %02dm %02ds" % [horas, minutos, segs]
 
 func _construir_tarjetas() -> void:
-	# Limpiar tarjetas anteriores
 	for child in jugadores_container.get_children():
 		child.queue_free()
 
 	if GameManager.mercado_jugadores.is_empty():
-		# --- Estado vacío mejorado ---
 		var empty_container = VBoxContainer.new()
-		empty_container.alignment = BoxContainer.ALIGNMENT_CENTER
+		empty_container.alignment            = BoxContainer.ALIGNMENT_CENTER
 		empty_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_container.add_theme_constant_override("separation", 16)
 
-		# Icono balón centrado
 		var icon = TextureRect.new()
-		icon.texture = load("res://assets/images/ball.png")
-		icon.custom_minimum_size = Vector2(64, 64)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture              = load("res://assets/images/ball.png")
+		icon.custom_minimum_size  = Vector2(64, 64)
+		icon.stretch_mode         = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		empty_container.add_child(icon)
 
-		# Texto principal
 		var lbl = Label.new()
 		lbl.text = "No hay jugadores disponibles"
 		lbl.add_theme_font_size_override("font_size", 20)
 		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_container.add_child(lbl)
 
-		# Subtexto informativo
 		var sub_lbl = Label.new()
 		sub_lbl.text = "Espera la próxima rotación del mercado"
 		sub_lbl.add_theme_font_size_override("font_size", 14)
 		sub_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
-		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_container.add_child(sub_lbl)
 
@@ -86,40 +80,29 @@ func _crear_tarjeta(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	# Nombre
 	var nombre_lbl = Label.new()
-	nombre_lbl.text = jugador["nombre"]
+	nombre_lbl.text               = jugador["nombre"]
 	nombre_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tarjeta.add_child(nombre_lbl)
 
-	# Overall con color según comparación con el equipo
+	# Overall con color
 	var overall_lbl = Label.new()
 	overall_lbl.text = "OVR %d" % int(jugador["overall"])
 	if jugador["overall"] > GameManager.overall_equipo:
-		overall_lbl.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))  # verde: mejora
+		overall_lbl.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
 	elif jugador["overall"] == GameManager.overall_equipo:
-		overall_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 0.4))  # amarillo: igual
+		overall_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 0.4))
 	else:
-		overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.4))  # rojo: peor
+		overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.4))
 	tarjeta.add_child(overall_lbl)
 
-	# Precio con icono de moneda real
-	var precio_box = HBoxContainer.new()
-	precio_box.add_theme_constant_override("separation", 4)
-
-	var coin_icon = TextureRect.new()
-	coin_icon.texture = load("res://assets/images/coin_gold.png")
-	coin_icon.custom_minimum_size = Vector2(24, 24)
-	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	precio_box.add_child(coin_icon)
-
+	# Precio con 💵 (fichas)  — CAMBIO: emoji billete en vez de coin_gold.png
 	var precio_lbl = Label.new()
-	precio_lbl.text = "%d" % int(jugador["precio"])
-	precio_box.add_child(precio_lbl)
-
-	tarjeta.add_child(precio_box)
+	precio_lbl.text = "💵 %d" % int(jugador["precio"])
+	tarjeta.add_child(precio_lbl)
 
 	# Botón fichar
 	var boton = Button.new()
-	boton.text = "Fichar"
+	boton.text     = "Fichar"
 	boton.disabled = GameManager.fichas < jugador["precio"]
 	boton.pressed.connect(_on_fichar_pressed.bind(indice))
 	tarjeta.add_child(boton)
