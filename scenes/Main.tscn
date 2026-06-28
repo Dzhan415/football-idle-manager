@@ -180,6 +180,16 @@ layout_mode = 2
 [node name="JugadoresContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Mercado/VBoxContainer" unique_id=741676378]
 layout_mode = 2
 
+[node name="HSeparator" type="HSeparator" parent="CanvasLayer/UI/TabContainer/Mercado/VBoxContainer" unique_id=493070483]
+layout_mode = 2
+
+[node name="PremiumTitulo" type="Label" parent="CanvasLayer/UI/TabContainer/Mercado/VBoxContainer" unique_id=1483430036]
+layout_mode = 2
+text = "MERCADO PREMIUM"
+
+[node name="PremiumContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Mercado/VBoxContainer" unique_id=1000254648]
+layout_mode = 2
+
 [node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
 visible = false
 layout_mode = 2

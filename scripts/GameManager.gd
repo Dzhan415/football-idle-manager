@@ -124,6 +124,9 @@ const NOMBRES_JUGADORES: Array = [
 	"Castro", "Ortega", "Delgado", "Vega", "Rubio"
 ]
 
+var mercado_premium: Array               = []
+const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
+
 # ─────────────────────────────────────────
 #  SEÑALES
 # ─────────────────────────────────────────
@@ -136,7 +139,7 @@ signal mercado_actualizado
 signal overall_actualizado(nuevo_overall: int)
 signal tokens_actualizados(cantidad: int)
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int)
-
+signal mercado_premium_actualizado
 
 # ─────────────────────────────────────────
 #  ARRANQUE
@@ -148,6 +151,8 @@ func _ready() -> void:
 	recalcular_produccion()
 	_iniciar_idle_timer()
 	_verificar_rotacion_mercado()
+	if mercado_premium.is_empty():
+		generar_mercado_premium()
 
 
 func _notification(what: int) -> void:
@@ -387,6 +392,7 @@ func generar_mercado() -> void:
 			"precio":  precio
 		})
 	tiempo_ultima_rotacion = Time.get_unix_time_from_system()
+	generar_mercado_premium()
 	emit_signal("mercado_actualizado")
 
 func fichar_jugador(indice: int) -> bool:
@@ -406,6 +412,37 @@ func segundos_para_rotacion() -> int:
 	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion
 	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
+
+
+func generar_mercado_premium() -> void:
+	mercado_premium.clear()
+	for i in JUGADORES_EN_MERCADO_PREMIUM:
+		var diferencia: int      = randi_range(10, 20)
+		var overall_jugador: int = min(99, overall_equipo + diferencia)
+		diferencia               = overall_jugador - overall_equipo
+		var precio_tokens: int   = 1 + int((diferencia - 10) / 5)
+		mercado_premium.append({
+			"nombre":        NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"overall":       overall_jugador,
+			"precio_tokens": precio_tokens
+		})
+	emit_signal("mercado_premium_actualizado")
+
+func fichar_jugador_premium(indice: int) -> bool:
+	if indice >= mercado_premium.size():
+		return false
+	var jugador = mercado_premium[indice]
+	if tokens < jugador["precio_tokens"]:
+		return false
+	tokens         -= jugador["precio_tokens"]
+	emit_signal("tokens_actualizados", tokens)
+	var diferencia: int = jugador["overall"] - overall_equipo
+	var mejora: int     = max(2, int(diferencia / 3.0))
+	overall_equipo      = min(99, overall_equipo + mejora)
+	mercado_premium.remove_at(indice)
+	emit_signal("mercado_premium_actualizado")
+	emit_signal("overall_actualizado", overall_equipo)
+	return true
 
 
 # ─────────────────────────────────────────
@@ -556,9 +593,9 @@ func guardar() -> void:
 		"partidos_empatados": partidos_empatados, "partidos_perdidos": partidos_perdidos,
 		"goles_favor": goles_favor, "goles_contra": goles_contra,
 		"rivales": rivales, "mercado_jugadores": mercado_jugadores,
+		"mercado_premium": mercado_premium,
 		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
 		"tiempo_cierre": Time.get_unix_time_from_system(),
-		# ── NUEVO: historial ──
 		"racha_actual":             racha_actual,
 		"racha_maxima":             racha_maxima,
 		"ascensos_totales":         ascensos_totales,
@@ -604,8 +641,8 @@ func cargar() -> void:
 	goles_contra             = datos.get("goles_contra", 0)
 	rivales                  = datos.get("rivales", [])
 	mercado_jugadores        = datos.get("mercado_jugadores", [])
+	mercado_premium          = datos.get("mercado_premium", [])
 	tiempo_ultima_rotacion   = datos.get("tiempo_ultima_rotacion", 0.0)
-	# ── NUEVO: historial (con valor por defecto para saves antiguos) ──
 	racha_actual             = datos.get("racha_actual", 0)
 	racha_maxima             = datos.get("racha_maxima", 0)
 	ascensos_totales         = datos.get("ascensos_totales", 0)
@@ -627,6 +664,28 @@ func cargar() -> void:
 	if tiempo_cierre > 0:
 		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_offline: int = int(ahora - tiempo_cierre)
+		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
+		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
+		if segundos_offline > 60:
+			recalcular_produccion()
+			var fichas_offline: float = fichas_por_segundo * segundos_offline
+			añadir_fichas(fichas_offline)
+			offline_fichas_pendientes   = fichas_offline
+			offline_segundos_pendientes = segundos_offline
+			emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
+	# ── Migración: saves sin stats de rivales ─────────────────────────
+	for r in rivales:
+		if not r.has("pg"): r["pg"] = 0
+		if not r.has("pe"): r["pe"] = 0
+		if not r.has("pp"): r["pp"] = 0
+		if not r.has("gf"): r["gf"] = 0
+		if not r.has("gc"): r["gc"] = 0
+
+	# ── Offline earnings ──────────────────────────────────────────────
+# ── Offline earnings ──────────────────────────────────────────────
+	if datos.get("tiempo_cierre", 0.0) > 0:
+		var ahora: float          = Time.get_unix_time_from_system()
+		var segundos_offline: int = int(ahora - datos.get("tiempo_cierre", 0.0))
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
 		if segundos_offline > 60:
