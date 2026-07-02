@@ -59,15 +59,13 @@ var partidos_perdidos: int  = 0
 var goles_favor: int  = 0
 var goles_contra: int = 0
 
-# ── NUEVO: Historial ───────────────────────────────────────────────────────────
-var racha_actual: int            = 0   # victorias consecutivas en curso
-var racha_maxima: int            = 0   # mejor racha de todos los tiempos
-var ascensos_totales: int        = 0   # veces que ha ascendido
-var descensos_totales: int       = 0   # veces que ha descendido
-var trofeos: int                 = 0   # veces que ha terminado 1º (campeón)
-var mejor_division_alcanzada: int = 1  # nivel_division más alto conseguido
-var partidos_totales: int        = 0   # partidos jugados en toda la historia
-# ──────────────────────────────────────────────────────────────────────────────
+var racha_actual: int             = 0
+var racha_maxima: int             = 0
+var ascensos_totales: int         = 0
+var descensos_totales: int        = 0
+var trofeos: int                  = 0
+var mejor_division_alcanzada: int = 1
+var partidos_totales: int         = 0
 
 # ─────────────────────────────────────────
 #  CONFIGURACIÓN DE DIVISIONES
@@ -121,11 +119,37 @@ const NOMBRES_JUGADORES: Array = [
 	"González", "Sánchez", "Pérez", "Díaz", "Torres",
 	"Jiménez", "Moreno", "Muñoz", "Álvarez", "Romero",
 	"Alonso", "Gutiérrez", "Navarro", "Serrano", "Molina",
-	"Castro", "Ortega", "Delgado", "Vega", "Rubio"
+	"Castro", "Ortega", "Delgado", "Vega", "Rubio",
+	"Iglesias", "Herrera", "Medina", "Guerrero", "Cabrera",
+	"Reyes", "Soto", "Campos", "Vidal", "Aguilar",
+	"Cortés", "Peña", "Flores", "Rojas", "Cano",
+	"Blanco", "Santos", "Marín", "Prieto", "Calvo",
+	"Cruz", "Gil", "Núñez", "Ibáñez", "Vargas",
+	"Montes", "Carmona", "Salas", "Lozano", "Fuentes",
+	"Pascual", "Domínguez", "Bravo", "Mendoza", "Rivas",
+	"Andrade", "Esteban", "Ferrer", "Duarte", "Bustos",
+	"Contreras", "Silva", "Rosales", "Escobar", "Cordero",
+	"Vicente", "Bernal", "Arroyo", "Paredes", "Villalba",
+	"Zamora", "Aranda", "Espinosa", "Cabello", "Ojeda"
 ]
 
 var mercado_premium: Array               = []
 const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
+
+# Timer propio e independiente para el Mercado Premium.
+# CAMBIO: pasa de 24h a 12h (decisión de diseño — rota 2 veces al día,
+# refuerza que el jugador entre más a menudo sin perder la sensación
+# de exclusividad del contenido premium).
+var tiempo_ultima_rotacion_premium: float          = 0.0
+const ROTACION_MERCADO_PREMIUM_SEGUNDOS: int       = 12 * 3600
+
+# ── NUEVO — Coste dinámico de rotación forzada ─────────────────────────────
+# Tramos según % de tiempo restante hasta la próxima rotación natural.
+# Cuanto más lejos estés de que rote gratis, más caro es forzarlo.
+const COSTE_ROTACION_TRAMO_1: int = 4  # 75-100% del tiempo restante
+const COSTE_ROTACION_TRAMO_2: int = 3  # 50-75%
+const COSTE_ROTACION_TRAMO_3: int = 2  # 25-50%
+const COSTE_ROTACION_TRAMO_4: int = 1  # 0-25%
 
 # ─────────────────────────────────────────
 #  SEÑALES
@@ -138,8 +162,9 @@ signal offline_earnings_recibidas(fichas_ganadas: float, segundos: int)
 signal mercado_actualizado
 signal overall_actualizado(nuevo_overall: int)
 signal tokens_actualizados(cantidad: int)
-signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int)
 signal mercado_premium_actualizado
+
+signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
 
 # ─────────────────────────────────────────
 #  ARRANQUE
@@ -151,8 +176,7 @@ func _ready() -> void:
 	recalcular_produccion()
 	_iniciar_idle_timer()
 	_verificar_rotacion_mercado()
-	if mercado_premium.is_empty():
-		generar_mercado_premium()
+	_verificar_rotacion_mercado_premium()
 
 
 func _notification(what: int) -> void:
@@ -332,27 +356,31 @@ func _calcular_fin_temporada() -> void:
 			posicion = i + 1
 			break
 
-	var total: int          = clasificacion.size()
-	var fichas_bonus: float = 0.0
-	var tokens_ganados: int = 0
+	var total: int           = clasificacion.size()
+	var fichas_bonus: float  = 0.0
+	var tokens_ganados: int  = 0
+	var resultado_temporada: String = "permanencia"
 
 	if posicion == 1 and nivel_division < 15:
-		nivel_division += 1
-		fichas_bonus    = 150.0 * pow(1.6, nivel_division - 1)
+		resultado_temporada        = "campeon"
+		nivel_division             += 1
+		fichas_bonus               = 150.0 * pow(1.6, nivel_division - 1)
 		añadir_fichas(fichas_bonus)
-		tokens_ganados += 1
-		tokens         += tokens_ganados
+		tokens_ganados             += 1
+		tokens                     += tokens_ganados
 		emit_signal("tokens_actualizados", tokens)
-		# ── NUEVO: actualizar historial de ascenso ──
-		ascensos_totales          += 1
-		trofeos                   += 1   # ascender como 1º = trofeo
-		mejor_division_alcanzada   = max(mejor_division_alcanzada, nivel_division)
+		ascensos_totales           += 1
+		trofeos                    += 1
+		mejor_division_alcanzada    = max(mejor_division_alcanzada, nivel_division)
+	elif posicion == 1 and nivel_division == 15:
+		resultado_temporada = "campeon_tope"
+		trofeos             += 1
 	elif posicion == total and nivel_division > 1:
-		nivel_division    -= 1
-		# ── NUEVO: actualizar historial de descenso ──
-		descensos_totales += 1
+		resultado_temporada  = "descenso"
+		nivel_division       -= 1
+		descensos_totales    += 1
 
-	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados)
+	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
 
 func nueva_temporada() -> void:
 	jornada_actual     = 0
@@ -369,7 +397,7 @@ func nueva_temporada() -> void:
 
 
 # ─────────────────────────────────────────
-#  MERCADO
+#  MERCADO NORMAL
 # ─────────────────────────────────────────
 func _verificar_rotacion_mercado() -> void:
 	var ahora:        float = Time.get_unix_time_from_system()
@@ -392,7 +420,6 @@ func generar_mercado() -> void:
 			"precio":  precio
 		})
 	tiempo_ultima_rotacion = Time.get_unix_time_from_system()
-	generar_mercado_premium()
 	emit_signal("mercado_actualizado")
 
 func fichar_jugador(indice: int) -> bool:
@@ -414,18 +441,79 @@ func segundos_para_rotacion() -> int:
 	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
 
 
+# ── NUEVO — Coste dinámico y rotación forzada ──────────────────────────────
+# Función genérica: recibe cuánto tiempo queda y cuánto dura el ciclo
+# completo, y devuelve el coste según el tramo de % en el que caiga.
+# Es la MISMA función para el mercado normal (8h) y el premium (12h),
+# así no duplicamos lógica aunque tengan duraciones distintas.
+func _calcular_coste_rotacion(segundos_restantes: int, duracion_total: int) -> int:
+	if duracion_total <= 0:
+		return COSTE_ROTACION_TRAMO_4
+	var porcentaje: float = float(segundos_restantes) / float(duracion_total)
+	if porcentaje > 0.75:
+		return COSTE_ROTACION_TRAMO_1
+	elif porcentaje > 0.5:
+		return COSTE_ROTACION_TRAMO_2
+	elif porcentaje > 0.25:
+		return COSTE_ROTACION_TRAMO_3
+	else:
+		return COSTE_ROTACION_TRAMO_4
+
+func coste_rotacion_mercado() -> int:
+	return _calcular_coste_rotacion(segundos_para_rotacion(), ROTACION_MERCADO_SEGUNDOS)
+
+func coste_rotacion_mercado_premium() -> int:
+	return _calcular_coste_rotacion(segundos_para_rotacion_premium(), ROTACION_MERCADO_PREMIUM_SEGUNDOS)
+
+func forzar_rotacion_mercado() -> bool:
+	var coste: int = coste_rotacion_mercado()
+	if tokens < coste:
+		return false
+	tokens -= coste
+	emit_signal("tokens_actualizados", tokens)
+	generar_mercado()
+	return true
+
+func forzar_rotacion_mercado_premium() -> bool:
+	var coste: int = coste_rotacion_mercado_premium()
+	if tokens < coste:
+		return false
+	tokens -= coste
+	emit_signal("tokens_actualizados", tokens)
+	generar_mercado_premium()
+	return true
+
+
+# ─────────────────────────────────────────
+#  MERCADO PREMIUM
+# ─────────────────────────────────────────
+func _verificar_rotacion_mercado_premium() -> void:
+	var ahora:        float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
+	if tiempo_ultima_rotacion_premium == 0.0 or transcurrido >= ROTACION_MERCADO_PREMIUM_SEGUNDOS:
+		generar_mercado_premium()
+
 func generar_mercado_premium() -> void:
 	mercado_premium.clear()
 	for i in JUGADORES_EN_MERCADO_PREMIUM:
-		var diferencia: int      = randi_range(10, 20)
-		var overall_jugador: int = min(99, overall_equipo + diferencia)
-		diferencia               = overall_jugador - overall_equipo
-		var precio_tokens: int   = 1 + int((diferencia - 10) / 5)
+		var diferencia_objetivo: int = randi_range(10, 20)
+		var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, 99)
+		var diferencia: int          = overall_jugador - overall_equipo
+
+		if diferencia < 1:
+			diferencia       = 1
+			overall_jugador  = min(99, overall_equipo + diferencia)
+
+		var mejora: int         = max(2, int(diferencia / 3.0))
+		var precio_tokens: int  = max(1, int(round(mejora * 0.7)))
+
 		mercado_premium.append({
 			"nombre":        NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
 			"overall":       overall_jugador,
+			"mejora":        mejora,
 			"precio_tokens": precio_tokens
 		})
+	tiempo_ultima_rotacion_premium = Time.get_unix_time_from_system()
 	emit_signal("mercado_premium_actualizado")
 
 func fichar_jugador_premium(indice: int) -> bool:
@@ -434,15 +522,18 @@ func fichar_jugador_premium(indice: int) -> bool:
 	var jugador = mercado_premium[indice]
 	if tokens < jugador["precio_tokens"]:
 		return false
-	tokens         -= jugador["precio_tokens"]
+	tokens -= jugador["precio_tokens"]
 	emit_signal("tokens_actualizados", tokens)
-	var diferencia: int = jugador["overall"] - overall_equipo
-	var mejora: int     = max(2, int(diferencia / 3.0))
-	overall_equipo      = min(99, overall_equipo + mejora)
+	overall_equipo = min(99, overall_equipo + jugador["mejora"])
 	mercado_premium.remove_at(indice)
 	emit_signal("mercado_premium_actualizado")
 	emit_signal("overall_actualizado", overall_equipo)
 	return true
+
+func segundos_para_rotacion_premium() -> int:
+	var ahora:        float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
+	return max(0, int(ROTACION_MERCADO_PREMIUM_SEGUNDOS - transcurrido))
 
 
 # ─────────────────────────────────────────
@@ -467,9 +558,8 @@ func simular_partido() -> Dictionary:
 		partidos_ganados += 1
 		resultado_texto  = "victoria"
 		rival["pp"]      += 1
-		# ── NUEVO: racha de victorias ──
-		racha_actual += 1
-		racha_maxima  = max(racha_maxima, racha_actual)
+		racha_actual     += 1
+		racha_maxima      = max(racha_maxima, racha_actual)
 	elif tirada < prob_victoria + 0.2:
 		goles_local        = randi_range(0, 3)
 		goles_visitante    = goles_local
@@ -478,8 +568,7 @@ func simular_partido() -> Dictionary:
 		resultado_texto    = "empate"
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
-		# ── NUEVO: empate corta la racha ──
-		racha_actual = 0
+		racha_actual        = 0
 	else:
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
@@ -487,15 +576,12 @@ func simular_partido() -> Dictionary:
 		resultado_texto   = "derrota"
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
-		# ── NUEVO: derrota corta la racha ──
-		racha_actual = 0
+		racha_actual       = 0
 
 	rival["gf"] += goles_visitante
 	rival["gc"] += goles_local
 	goles_favor  += goles_local
 	goles_contra += goles_visitante
-
-	# ── NUEVO: acumular partidos totales históricos ──
 	partidos_totales += 1
 
 	simular_jornada_rivales(jornada_actual)
@@ -595,6 +681,7 @@ func guardar() -> void:
 		"rivales": rivales, "mercado_jugadores": mercado_jugadores,
 		"mercado_premium": mercado_premium,
 		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
+		"tiempo_ultima_rotacion_premium": tiempo_ultima_rotacion_premium,
 		"tiempo_cierre": Time.get_unix_time_from_system(),
 		"racha_actual":             racha_actual,
 		"racha_maxima":             racha_maxima,
@@ -619,39 +706,39 @@ func cargar() -> void:
 	if datos == null:
 		return
 
-	fichas                   = datos.get("fichas", 0.0)
-	tokens                   = datos.get("tokens", 0)
-	gradas_nivel             = datos.get("gradas_nivel", 1)
-	tienda_nivel             = datos.get("tienda_nivel", 1)
-	cafeteria_nivel          = datos.get("cafeteria_nivel", 1)
-	sala_prensa_nivel        = datos.get("sala_prensa_nivel", 1)
-	palco_vip_nivel          = datos.get("palco_vip_nivel", 1)
-	academia_nivel           = datos.get("academia_nivel", 1)
-	palco_vip_desbloqueado   = datos.get("palco_vip_desbloqueado", false)
-	academia_desbloqueada    = datos.get("academia_desbloqueada", false)
-	overall_equipo           = datos.get("overall_equipo", 45)
-	nivel_division           = datos.get("nivel_division", 1)
-	temporada                = datos.get("temporada", 1)
-	jornada_actual           = datos.get("jornada_actual", 0)
-	puntos                   = datos.get("puntos", 0)
-	partidos_ganados         = datos.get("partidos_ganados", 0)
-	partidos_empatados       = datos.get("partidos_empatados", 0)
-	partidos_perdidos        = datos.get("partidos_perdidos", 0)
-	goles_favor              = datos.get("goles_favor", 0)
-	goles_contra             = datos.get("goles_contra", 0)
-	rivales                  = datos.get("rivales", [])
-	mercado_jugadores        = datos.get("mercado_jugadores", [])
-	mercado_premium          = datos.get("mercado_premium", [])
-	tiempo_ultima_rotacion   = datos.get("tiempo_ultima_rotacion", 0.0)
-	racha_actual             = datos.get("racha_actual", 0)
-	racha_maxima             = datos.get("racha_maxima", 0)
-	ascensos_totales         = datos.get("ascensos_totales", 0)
-	descensos_totales        = datos.get("descensos_totales", 0)
-	trofeos                  = datos.get("trofeos", 0)
-	mejor_division_alcanzada = datos.get("mejor_division_alcanzada", nivel_division)
-	partidos_totales         = datos.get("partidos_totales", 0)
+	fichas                          = datos.get("fichas", 0.0)
+	tokens                          = datos.get("tokens", 0)
+	gradas_nivel                    = datos.get("gradas_nivel", 1)
+	tienda_nivel                    = datos.get("tienda_nivel", 1)
+	cafeteria_nivel                 = datos.get("cafeteria_nivel", 1)
+	sala_prensa_nivel               = datos.get("sala_prensa_nivel", 1)
+	palco_vip_nivel                 = datos.get("palco_vip_nivel", 1)
+	academia_nivel                  = datos.get("academia_nivel", 1)
+	palco_vip_desbloqueado          = datos.get("palco_vip_desbloqueado", false)
+	academia_desbloqueada           = datos.get("academia_desbloqueada", false)
+	overall_equipo                  = datos.get("overall_equipo", 45)
+	nivel_division                  = datos.get("nivel_division", 1)
+	temporada                       = datos.get("temporada", 1)
+	jornada_actual                  = datos.get("jornada_actual", 0)
+	puntos                          = datos.get("puntos", 0)
+	partidos_ganados                = datos.get("partidos_ganados", 0)
+	partidos_empatados              = datos.get("partidos_empatados", 0)
+	partidos_perdidos               = datos.get("partidos_perdidos", 0)
+	goles_favor                     = datos.get("goles_favor", 0)
+	goles_contra                    = datos.get("goles_contra", 0)
+	rivales                         = datos.get("rivales", [])
+	mercado_jugadores               = datos.get("mercado_jugadores", [])
+	mercado_premium                 = datos.get("mercado_premium", [])
+	tiempo_ultima_rotacion          = datos.get("tiempo_ultima_rotacion", 0.0)
+	tiempo_ultima_rotacion_premium  = datos.get("tiempo_ultima_rotacion_premium", 0.0)
+	racha_actual                    = datos.get("racha_actual", 0)
+	racha_maxima                    = datos.get("racha_maxima", 0)
+	ascensos_totales                = datos.get("ascensos_totales", 0)
+	descensos_totales               = datos.get("descensos_totales", 0)
+	trofeos                         = datos.get("trofeos", 0)
+	mejor_division_alcanzada        = datos.get("mejor_division_alcanzada", nivel_division)
+	partidos_totales                = datos.get("partidos_totales", 0)
 
-	# ── Migración: saves sin stats de rivales ─────────────────────────
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
 		if not r.has("pe"): r["pe"] = 0
@@ -659,33 +746,16 @@ func cargar() -> void:
 		if not r.has("gf"): r["gf"] = 0
 		if not r.has("gc"): r["gc"] = 0
 
-	# ── Offline earnings ──────────────────────────────────────────────
-	var tiempo_cierre: float  = datos.get("tiempo_cierre", 0.0)
+	for j in mercado_premium:
+		if not j.has("mejora") or j.get("precio_tokens", 1) < 1:
+			var diferencia: int = max(1, j.get("overall", overall_equipo) - overall_equipo)
+			j["mejora"]         = max(2, int(diferencia / 3.0))
+			j["precio_tokens"]  = max(1, int(round(j["mejora"] * 0.7)))
+
+	var tiempo_cierre: float = datos.get("tiempo_cierre", 0.0)
 	if tiempo_cierre > 0:
 		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_offline: int = int(ahora - tiempo_cierre)
-		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
-		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
-		if segundos_offline > 60:
-			recalcular_produccion()
-			var fichas_offline: float = fichas_por_segundo * segundos_offline
-			añadir_fichas(fichas_offline)
-			offline_fichas_pendientes   = fichas_offline
-			offline_segundos_pendientes = segundos_offline
-			emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
-	# ── Migración: saves sin stats de rivales ─────────────────────────
-	for r in rivales:
-		if not r.has("pg"): r["pg"] = 0
-		if not r.has("pe"): r["pe"] = 0
-		if not r.has("pp"): r["pp"] = 0
-		if not r.has("gf"): r["gf"] = 0
-		if not r.has("gc"): r["gc"] = 0
-
-	# ── Offline earnings ──────────────────────────────────────────────
-# ── Offline earnings ──────────────────────────────────────────────
-	if datos.get("tiempo_cierre", 0.0) > 0:
-		var ahora: float          = Time.get_unix_time_from_system()
-		var segundos_offline: int = int(ahora - datos.get("tiempo_cierre", 0.0))
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
 		if segundos_offline > 60:

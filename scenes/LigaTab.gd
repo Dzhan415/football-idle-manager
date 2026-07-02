@@ -9,7 +9,42 @@ extends PanelContainer
 
 var _popup_fin: PanelContainer = null
 
+# PUNTO 8 — Colores de fondo para las zonas de ascenso / descenso.
+const COLOR_ZONA_ASCENSO: Color  = Color(0.10, 0.48, 0.24, 0.55)  # verde
+const COLOR_ZONA_DESCENSO: Color = Color(0.70, 0.15, 0.15, 0.50)  # rojo
+const COLOR_FONDO_TRANSPARENTE: Color = Color(0, 0, 0, 0)
+
 func _ready() -> void:
+	# ── Panel semitransparente ─────────────────────────────────────────────
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
+	style.set_corner_radius_all(8)
+	style.content_margin_left   = 12
+	style.content_margin_right  = 12
+	style.content_margin_top    = 8
+	style.content_margin_bottom = 8
+	add_theme_stylebox_override("panel", style)
+
+	# ── Header "CLASIFICACIÓN" encima del GridContainer ────────────────────
+	var vbox = clasificacion_container.get_parent()
+	if not vbox.get_node_or_null("ClasificacionHeader"):
+		var header = Label.new()
+		header.name = "ClasificacionHeader"
+		header.text = "CLASIFICACIÓN"
+		vbox.add_child(header)
+		vbox.move_child(header, clasificacion_container.get_index())
+	# ──────────────────────────────────────────────────────────────────────
+
+	# PUNTO 9 — La tabla debe ocupar todo el ancho disponible, no solo el
+	# mínimo necesario para el contenido.
+	clasificacion_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clasificacion_container.add_theme_constant_override("h_separation", 4)
+	clasificacion_container.add_theme_constant_override("v_separation", 4)
+
+	# Ahora la tabla tiene 8 columnas: #, Equipo, Pts, PG, PE, PP, GF, GC.
+	# Lo forzamos por código para no depender de tocar el Inspector a mano.
+	clasificacion_container.columns = 8
+
 	jugar_button.pressed.connect(_on_jugar_pressed)
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
@@ -49,38 +84,106 @@ func _actualizar_ui() -> void:
 	_construir_tabla(GameManager.get_clasificacion())
 
 
+# PUNTO 9 — Celda de cabecera: fondo verde sólido + texto blanco, para que
+# destaque claramente frente a las filas de equipos.
+func _crear_celda_header(texto: String) -> PanelContainer:
+	var celda = PanelContainer.new()
+	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var style = StyleBoxFlat.new()
+	style.bg_color             = Color("#1A7A3C")
+	style.content_margin_left   = 4
+	style.content_margin_right  = 4
+	style.content_margin_top    = 6
+	style.content_margin_bottom = 6
+	celda.add_theme_stylebox_override("panel", style)
+
+	var lbl = Label.new()
+	lbl.text = texto
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_color_override("font_color", Color.WHITE)
+	lbl.add_theme_font_size_override("font_size", 15)
+	celda.add_child(lbl)
+
+	return celda
+
+
+# PUNTO 8 y 9 — Celda de datos: PanelContainer (permite fondo de color según
+# zona de ascenso/descenso) + Label dentro, en vez de un Label suelto.
+func _crear_celda(texto: String, alineacion: int, color_texto: Color, color_fondo: Color) -> PanelContainer:
+	var celda = PanelContainer.new()
+	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	if color_fondo.a > 0.0:
+		var style = StyleBoxFlat.new()
+		style.bg_color             = color_fondo
+		style.content_margin_left   = 4
+		style.content_margin_right  = 4
+		style.content_margin_top    = 4
+		style.content_margin_bottom = 4
+		celda.add_theme_stylebox_override("panel", style)
+
+	var lbl = Label.new()
+	lbl.text                      = texto
+	lbl.horizontal_alignment      = alineacion
+	lbl.add_theme_color_override("font_color", color_texto)
+	lbl.clip_text                 = true
+	lbl.text_overrun_behavior     = TextServer.OVERRUN_TRIM_ELLIPSIS
+	celda.add_child(lbl)
+
+	return celda
+
+
 func _construir_tabla(tabla: Array) -> void:
 	for child in clasificacion_container.get_children():
 		child.queue_free()
 
-	for texto in ["#", "Equipo", "Pts", "PG", "PE", "PP"]:
-		var lbl = Label.new()
-		lbl.text = texto
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.add_theme_color_override("font_color", Color(0.7, 0.9, 1.0))
-		clasificacion_container.add_child(lbl)
+	# Cabeceras de columna
+	for texto in ["#", "EQUIPO", "PTS", "PG", "PE", "PP", "GF", "GC"]:
+		clasificacion_container.add_child(_crear_celda_header(texto))
 
+	# PUNTO 8 — Solo consideramos "zona de ascenso/descenso" si esa división
+	# realmente permite subir/bajar (igual que ya hace _calcular_fin_temporada
+	# en GameManager.gd).
+	var zona_ascenso_activa: bool  = GameManager.nivel_division < 15
+	var zona_descenso_activa: bool = GameManager.nivel_division > 1
+
+	# Filas de equipos
 	for i in tabla.size():
-		var e      = tabla[i]
+		var e = tabla[i]
+		var es_tu_equipo = "Tu Equipo" in e["nombre"]
+		var es_primero   = (i == 0) and zona_ascenso_activa
+		var es_ultimo    = (i == tabla.size() - 1) and zona_descenso_activa
+
+		var color_fondo: Color = COLOR_FONDO_TRANSPARENTE
+		if es_primero:
+			color_fondo = COLOR_ZONA_ASCENSO
+		elif es_ultimo:
+			color_fondo = COLOR_ZONA_DESCENSO
+
+		var color_texto: Color = Color.WHITE
+		if es_tu_equipo:
+			color_texto = Color(1.0, 0.85, 0.2)
+
 		var celdas = [
 			str(i + 1), e["nombre"],
 			str(int(e["puntos"])), str(int(e["pg"])),
-			str(int(e["pe"])),    str(int(e["pp"]))
+			str(int(e["pe"])),    str(int(e["pp"])),
+			str(int(e["gf"])),    str(int(e["gc"]))
 		]
 		for j in celdas.size():
-			var lbl = Label.new()
-			lbl.text = celdas[j]
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if j == 1 \
+			var alineacion = HORIZONTAL_ALIGNMENT_LEFT if j == 1 \
 									   else HORIZONTAL_ALIGNMENT_CENTER
-			if "Tu Equipo" in e["nombre"]:
-				lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-			clasificacion_container.add_child(lbl)
+			clasificacion_container.add_child(
+				_crear_celda(celdas[j], alineacion, color_texto, color_fondo)
+			)
 
 
-func _on_temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int) -> void:
-	_mostrar_popup_fin_temporada(posicion, total, fichas_bonus, tokens_ganados)
+# ── Recibe "resultado" para saber exactamente qué pasó ───────────────────────
+func _on_temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String) -> void:
+	_mostrar_popup_fin_temporada(posicion, total, fichas_bonus, tokens_ganados, resultado)
 
-func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int) -> void:
+func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String) -> void:
 	if _popup_fin:
 		_popup_fin.queue_free()
 
@@ -92,7 +195,8 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	vbox.add_theme_constant_override("separation", 20)
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	if posicion == 1:
+	# ── Trofeo solo si es campeón ──────────────────────────────────────────
+	if resultado == "campeon" or resultado == "campeon_tope":
 		var trophy = TextureRect.new()
 		trophy.texture               = load("res://assets/images/trophy.png")
 		trophy.custom_minimum_size   = Vector2(96, 96)
@@ -100,32 +204,38 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 		trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vbox.add_child(trophy)
 
+	# ── Título según resultado ─────────────────────────────────────────────
 	var titulo = Label.new()
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	titulo.add_theme_font_size_override("font_size", 28)
-	if posicion == 1:
-		titulo.text = "¡CAMPEÓN!"
-		titulo.add_theme_color_override("font_color", Color("#F4C430"))
-	elif posicion == total:
-		titulo.text = "DESCENSO"
-		titulo.add_theme_color_override("font_color", Color("#FF4444"))
-	else:
-		titulo.text = "FIN DE TEMPORADA"
+	match resultado:
+		"campeon", "campeon_tope":
+			titulo.text = "¡CAMPEÓN!"
+			titulo.add_theme_color_override("font_color", Color("#F4C430"))
+		"descenso":
+			titulo.text = "DESCENSO"
+			titulo.add_theme_color_override("font_color", Color("#FF4444"))
+		_:
+			titulo.text = "FIN DE TEMPORADA"
 	vbox.add_child(titulo)
 
+	# ── Subtítulo según resultado ──────────────────────────────────────────
 	var subtitulo = Label.new()
 	subtitulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitulo.add_theme_font_size_override("font_size", 18)
 	var nombre_div = GameManager.get_nombre_division()
-	if posicion == 1:
-		subtitulo.text = "Asciendes a %s" % nombre_div
-	elif posicion == total:
-		subtitulo.text = "Desciendes a %s" % nombre_div
-	else:
-		subtitulo.text = "Quedas %dº — Sigues en %s" % [posicion, nombre_div]
+	match resultado:
+		"campeon":
+			subtitulo.text = "Asciendes a %s" % nombre_div
+		"campeon_tope":
+			subtitulo.text = "¡Eres el mejor equipo del mundo!"
+		"descenso":
+			subtitulo.text = "Desciendes a %s" % nombre_div
+		_:
+			subtitulo.text = "Quedas %dº — Sigues en %s" % [posicion, nombre_div]
 	vbox.add_child(subtitulo)
 
-	# Bonus de ascenso con 💵 y coin.png  — CAMBIO
+	# ── Bonus de recompensa (solo si hay) ─────────────────────────────────
 	if fichas_bonus > 0:
 		var bonus_hbox = HBoxContainer.new()
 		bonus_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
