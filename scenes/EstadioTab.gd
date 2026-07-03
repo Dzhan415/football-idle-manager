@@ -3,10 +3,16 @@ extends PanelContainer
 
 @onready var edificios_container: VBoxContainer = $VBoxContainer
 
+# ── NUEVO — Control de la notificación de hito, para poder reemplazarla
+# si llegan dos hitos muy seguidos (poco probable, pero por seguridad).
+var notificacion_actual: PanelContainer = null
+
 func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
 	GameManager.estadio_mejorado.connect(func(_e, _n): _construir_edificios())
+	# ── NUEVO — Escuchamos el hito de tokens de Palco VIP / Academia ────────
+	GameManager.hito_edificio_alcanzado.connect(_on_hito_edificio_alcanzado)
 	_construir_edificios()
 
 func _construir_edificios() -> void:
@@ -49,8 +55,6 @@ func _crear_icono(ruta: String) -> TextureRect:
 	icon.texture             = load(ruta)
 	icon.custom_minimum_size = Vector2(40, 40)
 	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	# ── Sin esto, Godot ignora custom_minimum_size y muestra la imagen
-	#    a su tamaño real (512x512), por eso se veía gigante ──────────────
 	icon.expand_mode          = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size_flags_vertical  = Control.SIZE_SHRINK_CENTER
 	return icon
@@ -61,26 +65,38 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 	var hbox  = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 10)
 
-	# ── Icono propio en lugar de emoji ──────────────────────────────────────
 	hbox.add_child(_crear_icono(icono_ruta))
 
 	var vbox = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+	var al_maximo: bool = GameManager.esta_nivel_maximo(nivel)
+
 	var titulo = Label.new()
-	titulo.text = "%s — Nv. %d" % [nombre, nivel]
+	if al_maximo:
+		titulo.text = "%s — NV. MÁX" % nombre
+	else:
+		titulo.text = "%s — Nv. %d" % [nombre, nivel]
 	vbox.add_child(titulo)
 
 	var info = Label.new()
-	info.text = "+%.1f/s  |  💵 %s" % [produccion, _fmt(coste)]
+	if al_maximo:
+		# ── Al llegar al tope, ya no tiene sentido mostrar un precio ────────
+		info.text = "+%.1f/s" % produccion
+	else:
+		info.text = "+%.1f/s  |  💵 %s" % [produccion, GameManager.formatear_numero(coste)]
 	info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
 	vbox.add_child(info)
 
 	var btn = Button.new()
-	btn.text                = "Mejorar"
 	btn.custom_minimum_size = Vector2(110, 0)
-	btn.disabled            = GameManager.fichas < coste
-	btn.pressed.connect(_on_mejorar.bind(id))
+	if al_maximo:
+		btn.text     = "NV. MÁX"
+		btn.disabled = true
+	else:
+		btn.text     = "Mejorar"
+		btn.disabled = GameManager.fichas < coste
+		btn.pressed.connect(_on_mejorar.bind(id))
 
 	hbox.add_child(vbox)
 	hbox.add_child(btn)
@@ -95,10 +111,9 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 	var hbox  = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 10)
 
-	# ── Icono propio en lugar de emoji ──────────────────────────────────────
 	var icon = _crear_icono(icono_ruta)
 	if not desbloqueado:
-		icon.modulate = Color(0.6, 0.6, 0.6)  # atenuado mientras está bloqueado
+		icon.modulate = Color(0.6, 0.6, 0.6)
 	hbox.add_child(icon)
 
 	var vbox = VBoxContainer.new()
@@ -109,15 +124,29 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 	btn.custom_minimum_size = Vector2(130, 0)
 
 	if desbloqueado:
-		titulo.text = "%s — Nv. %d" % [nombre, nivel]
+		var al_maximo: bool = GameManager.esta_nivel_maximo(nivel)
+
+		if al_maximo:
+			titulo.text = "%s — NV. MÁX" % nombre
+		else:
+			titulo.text = "%s — Nv. %d" % [nombre, nivel]
+
 		var info = Label.new()
-		info.text = "+%.1f/s  |  💵 %s" % [produccion, _fmt(coste_fichas)]
+		if al_maximo:
+			info.text = "+%.1f/s" % produccion
+		else:
+			info.text = "+%.1f/s  |  💵 %s" % [produccion, GameManager.formatear_numero(coste_fichas)]
 		info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
 		vbox.add_child(titulo)
 		vbox.add_child(info)
-		btn.text     = "Mejorar"
-		btn.disabled = GameManager.fichas < coste_fichas
-		btn.pressed.connect(_on_mejorar.bind(id))
+
+		if al_maximo:
+			btn.text     = "NV. MÁX"
+			btn.disabled = true
+		else:
+			btn.text     = "Mejorar"
+			btn.disabled = GameManager.fichas < coste_fichas
+			btn.pressed.connect(_on_mejorar.bind(id))
 	else:
 		titulo.text = "🔒 %s" % nombre
 		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
@@ -149,30 +178,39 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 
 
 func _actualizar_botones() -> void:
-	var costes_fichas = [
-		GameManager.coste_gradas(), GameManager.coste_tienda(),
-		GameManager.coste_cafeteria(), GameManager.coste_sala_prensa()
-	]
-	var extras = [
-		{"desbloqueado": GameManager.palco_vip_desbloqueado, "coste": GameManager.coste_palco_vip()},
-		{"desbloqueado": GameManager.academia_desbloqueada,  "coste": GameManager.coste_academia()},
-	]
-	var coste_tokens = [GameManager.COSTE_TOKEN_PALCO_VIP, GameManager.COSTE_TOKEN_ACADEMIA]
+	# ── Filtramos solo los paneles que son tarjetas de edificio de verdad
+	# (3 hijos: icono, vbox, botón). Así, si hay una notificación de hito
+	# visible arriba, no la confundimos con una tarjeta.
+	var tarjetas: Array = []
+	for p in edificios_container.get_children():
+		var hbox = p.get_child(0)
+		if hbox.get_child_count() == 3:
+			tarjetas.append(p)
 
-	var paneles = edificios_container.get_children()
-	for i in min(paneles.size(), 6):
-		# ── El botón ahora es el 3er hijo del hbox (icono, vbox, botón) ────────
-		var btn = paneles[i].get_child(0).get_child(2)
+	var datos: Array = [
+		{"nivel": GameManager.gradas_nivel,      "coste": GameManager.coste_gradas(),      "es_token": false},
+		{"nivel": GameManager.tienda_nivel,      "coste": GameManager.coste_tienda(),      "es_token": false},
+		{"nivel": GameManager.cafeteria_nivel,   "coste": GameManager.coste_cafeteria(),   "es_token": false},
+		{"nivel": GameManager.sala_prensa_nivel, "coste": GameManager.coste_sala_prensa(), "es_token": false},
+		{"nivel": GameManager.palco_vip_nivel,   "coste": GameManager.coste_palco_vip(),
+			"es_token": true, "desbloqueado": GameManager.palco_vip_desbloqueado,
+			"coste_tokens": GameManager.COSTE_TOKEN_PALCO_VIP},
+		{"nivel": GameManager.academia_nivel,    "coste": GameManager.coste_academia(),
+			"es_token": true, "desbloqueado": GameManager.academia_desbloqueada,
+			"coste_tokens": GameManager.COSTE_TOKEN_ACADEMIA},
+	]
+
+	for i in min(tarjetas.size(), datos.size()):
+		var btn = tarjetas[i].get_child(0).get_child(2)
 		if not btn is Button:
 			continue
-		if i < 4:
-			btn.disabled = GameManager.fichas < costes_fichas[i]
+		var d = datos[i]
+		if d["es_token"] and not d["desbloqueado"]:
+			btn.disabled = GameManager.tokens < d["coste_tokens"]
+		elif GameManager.esta_nivel_maximo(d["nivel"]):
+			btn.disabled = true
 		else:
-			var idx = i - 4
-			if extras[idx]["desbloqueado"]:
-				btn.disabled = GameManager.fichas < extras[idx]["coste"]
-			else:
-				btn.disabled = GameManager.tokens < coste_tokens[idx]
+			btn.disabled = GameManager.fichas < d["coste"]
 
 
 func _on_mejorar(id: String) -> void:
@@ -189,10 +227,57 @@ func _on_desbloquear(id: String) -> void:
 		"palco_vip": GameManager.desbloquear_palco_vip()
 		"academia":  GameManager.desbloquear_academia()
 
-func _fmt(n: float) -> String:
-	if n >= 1_000_000.0:
-		return "%.1fM" % (n / 1_000_000.0)
-	elif n >= 1_000.0:
-		return "%.1fK" % (n / 1_000.0)
-	else:
-		return str(int(n))
+
+# ─────────────────────────────────────────────────────────────────────────
+#  NUEVO — Aviso visual al alcanzar un hito de tokens (nivel 10/20/30/40/50)
+# ─────────────────────────────────────────────────────────────────────────
+func _on_hito_edificio_alcanzado(edificio: String, nivel: int, tokens_ganados: int) -> void:
+	_mostrar_notificacion_hito(edificio, nivel, tokens_ganados)
+
+func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: int) -> void:
+	# Si ya hay una notificación en pantalla (poco probable, pero por si acaso),
+	# la quitamos antes de mostrar la nueva.
+	if notificacion_actual != null and is_instance_valid(notificacion_actual):
+		notificacion_actual.queue_free()
+
+	var panel = PanelContainer.new()
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.35, 0.16, 0.95)  # Verde oscuro de la paleta del proyecto
+	style.set_corner_radius_all(8)
+	style.content_margin_left   = 12
+	style.content_margin_right  = 12
+	style.content_margin_top    = 8
+	style.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", style)
+
+	var hbox = HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_theme_constant_override("separation", 8)
+
+	var lbl = Label.new()
+	lbl.text = "¡%s Nv. %d! +%d" % [edificio, nivel, tokens_ganados]
+	lbl.add_theme_color_override("font_color", Color(1, 1, 1))
+	hbox.add_child(lbl)
+
+	var coin_img = TextureRect.new()
+	coin_img.texture             = load("res://assets/images/coin_gold.png")
+	coin_img.custom_minimum_size = Vector2(18, 18)
+	coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hbox.add_child(coin_img)
+
+	panel.add_child(hbox)
+	edificios_container.add_child(panel)
+	edificios_container.move_child(panel, 0)
+	notificacion_actual = panel
+
+	# ── Fundido de entrada, pausa, fundido de salida y autodestrucción ──────
+	panel.modulate.a = 0.0
+	var tween := create_tween()
+	tween.tween_property(panel, "modulate:a", 1.0, 0.25)
+	tween.tween_interval(2.0)
+	tween.tween_property(panel, "modulate:a", 0.0, 0.4)
+	tween.finished.connect(func():
+		if is_instance_valid(panel):
+			panel.queue_free()
+		notificacion_actual = null
+	)

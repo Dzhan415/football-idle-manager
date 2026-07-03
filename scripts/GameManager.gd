@@ -45,6 +45,24 @@ const COSTE_BASE_ACADEMIA: int    = 3500
 const COSTE_TOKEN_PALCO_VIP: int  = 5
 const COSTE_TOKEN_ACADEMIA: int   = 10
 
+# ── NUEVO — Tope de nivel y curva de coste en dos tramos ───────────────────
+# Niveles 1-20: misma curva de siempre (x1.8). Niveles 21-50: curva más
+# suave (x1.3) para que el nivel 50 sea una cifra grande pero alcanzable,
+# no un número absurdo. NIVEL_TRAMO_COSTE marca dónde cambia la curva.
+const NIVEL_MAXIMO_EDIFICIO: int        = 50
+const NIVEL_TRAMO_COSTE: int            = 20
+const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
+const MULTIPLICADOR_COSTE_TRAMO2: float = 1.3
+
+# ── NUEVO — Tokens exponenciales en hitos de Palco VIP / Academia ──────────
+# Cada 10 niveles (10, 20, 30, 40, 50) se entregan tokens. La cantidad
+# crece exponencialmente igual que en el Mercado Premium: base * mult^tier.
+const PALCO_VIP_TOKENS_BASE: int   = 2
+const PALCO_VIP_TOKENS_MULT: float = 1.6
+const ACADEMIA_TOKENS_BASE: int    = 3
+const ACADEMIA_TOKENS_MULT: float  = 1.7
+const INTERVALO_HITO_TOKENS: int   = 10
+
 # ─────────────────────────────────────────
 #  EQUIPO Y LIGA
 # ─────────────────────────────────────────
@@ -163,6 +181,7 @@ signal mercado_actualizado
 signal overall_actualizado(nuevo_overall: int)
 signal tokens_actualizados(cantidad: int)
 signal mercado_premium_actualizado
+signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
 
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
 
@@ -171,6 +190,7 @@ signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, toke
 # ─────────────────────────────────────────
 func _ready() -> void:
 	cargar()
+	palco_vip_nivel = 9  # ← LÍNEA TEMPORAL DE PRUEBA, BORRAR DESPUÉS
 	if rivales.is_empty():
 		_generar_rivales()
 	recalcular_produccion()
@@ -240,7 +260,47 @@ func gastar_fichas(cantidad: float) -> bool:
 #  ESTADIO — costes y mejoras
 # ─────────────────────────────────────────
 func _coste_exponencial(base: int, nivel: int) -> int:
-	return int(base * pow(1.8, nivel - 1))
+	# Niveles 1-20: curva de siempre.
+	if nivel <= NIVEL_TRAMO_COSTE:
+		return int(base * pow(MULTIPLICADOR_COSTE_TRAMO1, nivel - 1))
+	# Niveles 21-50: se parte del coste que tendría el nivel 20 con la curva
+	# original, y a partir de ahí se aplica la curva más suave. Así no hay
+	# un salto raro justo al cambiar de tramo, la progresión es continua.
+	var coste_fin_tramo1: float = base * pow(MULTIPLICADOR_COSTE_TRAMO1, NIVEL_TRAMO_COSTE - 1)
+	var niveles_en_tramo2: int  = nivel - NIVEL_TRAMO_COSTE
+	return int(coste_fin_tramo1 * pow(MULTIPLICADOR_COSTE_TRAMO2, niveles_en_tramo2))
+
+func esta_nivel_maximo(nivel: int) -> bool:
+	return nivel >= NIVEL_MAXIMO_EDIFICIO
+
+# ── NUEVO — Formateador de números grandes (K/M/B/T) ───────────────────────
+# A partir de nivel ~30 los costes se vuelven cifras enormes; sin esto la
+# UI sería ilegible. Reutilizable desde cualquier tab (Estadio, TopBar...).
+func formatear_numero(valor: float) -> String:
+	var abs_valor: float = abs(valor)
+	if abs_valor >= 1_000_000_000_000.0:
+		return "%.2fT" % (valor / 1_000_000_000_000.0)
+	elif abs_valor >= 1_000_000_000.0:
+		return "%.2fB" % (valor / 1_000_000_000.0)
+	elif abs_valor >= 1_000_000.0:
+		return "%.2fM" % (valor / 1_000_000.0)
+	elif abs_valor >= 1_000.0:
+		return "%.2fK" % (valor / 1_000.0)
+	else:
+		return "%d" % int(valor)
+
+# ── NUEVO — Tokens de hito para Palco VIP / Academia ───────────────────────
+func _calcular_tokens_hito(base: int, multiplicador: float, nivel: int) -> int:
+	var tier: int = (nivel / INTERVALO_HITO_TOKENS) - 1
+	return int(round(base * pow(multiplicador, tier)))
+
+func _comprobar_hito_tokens(nivel: int, base: int, multiplicador: float, nombre_edificio: String) -> void:
+	if nivel % INTERVALO_HITO_TOKENS != 0:
+		return
+	var tokens_ganados: int = _calcular_tokens_hito(base, multiplicador, nivel)
+	tokens += tokens_ganados
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("hito_edificio_alcanzado", nombre_edificio, nivel, tokens_ganados)
 
 func coste_gradas() -> int:      return _coste_exponencial(COSTE_BASE_GRADAS,      gradas_nivel)
 func coste_tienda() -> int:      return _coste_exponencial(COSTE_BASE_TIENDA,      tienda_nivel)
@@ -250,6 +310,8 @@ func coste_palco_vip() -> int:   return _coste_exponencial(COSTE_BASE_PALCO_VIP,
 func coste_academia() -> int:    return _coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel)
 
 func mejorar_gradas() -> bool:
+	if esta_nivel_maximo(gradas_nivel):
+		return false
 	if gastar_fichas(coste_gradas()):
 		gradas_nivel += 1
 		recalcular_produccion()
@@ -258,6 +320,8 @@ func mejorar_gradas() -> bool:
 	return false
 
 func mejorar_tienda() -> bool:
+	if esta_nivel_maximo(tienda_nivel):
+		return false
 	if gastar_fichas(coste_tienda()):
 		tienda_nivel += 1
 		recalcular_produccion()
@@ -266,6 +330,8 @@ func mejorar_tienda() -> bool:
 	return false
 
 func mejorar_cafeteria() -> bool:
+	if esta_nivel_maximo(cafeteria_nivel):
+		return false
 	if gastar_fichas(coste_cafeteria()):
 		cafeteria_nivel += 1
 		recalcular_produccion()
@@ -274,6 +340,8 @@ func mejorar_cafeteria() -> bool:
 	return false
 
 func mejorar_sala_prensa() -> bool:
+	if esta_nivel_maximo(sala_prensa_nivel):
+		return false
 	if gastar_fichas(coste_sala_prensa()):
 		sala_prensa_nivel += 1
 		recalcular_produccion()
@@ -294,10 +362,13 @@ func desbloquear_palco_vip() -> bool:
 func mejorar_palco_vip() -> bool:
 	if not palco_vip_desbloqueado:
 		return false
+	if esta_nivel_maximo(palco_vip_nivel):
+		return false
 	if gastar_fichas(coste_palco_vip()):
 		palco_vip_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
+		_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "Palco VIP")
 		return true
 	return false
 
@@ -314,10 +385,13 @@ func desbloquear_academia() -> bool:
 func mejorar_academia() -> bool:
 	if not academia_desbloqueada:
 		return false
+	if esta_nivel_maximo(academia_nivel):
+		return false
 	if gastar_fichas(coste_academia()):
 		academia_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Academia", academia_nivel)
+		_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "Academia")
 		return true
 	return false
 
