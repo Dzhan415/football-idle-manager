@@ -45,18 +45,11 @@ const COSTE_BASE_ACADEMIA: int    = 3500
 const COSTE_TOKEN_PALCO_VIP: int  = 5
 const COSTE_TOKEN_ACADEMIA: int   = 10
 
-# ── NUEVO — Tope de nivel y curva de coste en dos tramos ───────────────────
-# Niveles 1-20: misma curva de siempre (x1.8). Niveles 21-50: curva más
-# suave (x1.3) para que el nivel 50 sea una cifra grande pero alcanzable,
-# no un número absurdo. NIVEL_TRAMO_COSTE marca dónde cambia la curva.
 const NIVEL_MAXIMO_EDIFICIO: int        = 50
 const NIVEL_TRAMO_COSTE: int            = 20
 const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
 const MULTIPLICADOR_COSTE_TRAMO2: float = 1.3
 
-# ── NUEVO — Tokens exponenciales en hitos de Palco VIP / Academia ──────────
-# Cada 10 niveles (10, 20, 30, 40, 50) se entregan tokens. La cantidad
-# crece exponencialmente igual que en el Mercado Premium: base * mult^tier.
 const PALCO_VIP_TOKENS_BASE: int   = 2
 const PALCO_VIP_TOKENS_MULT: float = 1.6
 const ACADEMIA_TOKENS_BASE: int    = 3
@@ -154,20 +147,42 @@ const NOMBRES_JUGADORES: Array = [
 var mercado_premium: Array               = []
 const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
 
-# Timer propio e independiente para el Mercado Premium.
-# CAMBIO: pasa de 24h a 12h (decisión de diseño — rota 2 veces al día,
-# refuerza que el jugador entre más a menudo sin perder la sensación
-# de exclusividad del contenido premium).
 var tiempo_ultima_rotacion_premium: float          = 0.0
 const ROTACION_MERCADO_PREMIUM_SEGUNDOS: int       = 12 * 3600
 
-# ── NUEVO — Coste dinámico de rotación forzada ─────────────────────────────
-# Tramos según % de tiempo restante hasta la próxima rotación natural.
-# Cuanto más lejos estés de que rote gratis, más caro es forzarlo.
-const COSTE_ROTACION_TRAMO_1: int = 4  # 75-100% del tiempo restante
-const COSTE_ROTACION_TRAMO_2: int = 3  # 50-75%
-const COSTE_ROTACION_TRAMO_3: int = 2  # 25-50%
-const COSTE_ROTACION_TRAMO_4: int = 1  # 0-25%
+const COSTE_ROTACION_TRAMO_1: int = 4
+const COSTE_ROTACION_TRAMO_2: int = 3
+const COSTE_ROTACION_TRAMO_3: int = 2
+const COSTE_ROTACION_TRAMO_4: int = 1
+
+# ─────────────────────────────────────────
+#  VÍDEOS RECOMPENSADOS (Bloque 3 — backend)
+# ─────────────────────────────────────────
+# Sistema A: cooldown + máximo diario (controla CUÁNDO se puede pulsar el botón)
+var ultimo_video_timestamp: float  = 0.0
+var videos_vistos_hoy: int         = 0
+var fecha_ultimo_video_dia: String = ""
+
+const VIDEO_COOLDOWN_SEGUNDOS: int = 5 * 60   # 5 minutos entre vídeo y vídeo
+const VIDEOS_MAXIMOS_DIA: int      = 25       # tope diario de seguridad (AdMob + economía)
+const VIDEO_RECOMPENSA_MINUTOS: float = 15.0  # cada vídeo da 15 min de producción actual
+
+# Sistema B: contador de por vida + hitos (se dan una sola vez en toda la partida)
+var videos_vistos_total: int = 0
+
+# Cada hito: cuántos vídeos hacen falta, cuántas horas de producción da,
+# y cuántos tokens da. Si "horas" es 0, no se dan fichas extra en ese hito.
+const HITOS_VIDEOS: Array = [
+	{"cantidad": 4,   "horas": 1.0,  "tokens": 0},
+	{"cantidad": 10,  "horas": 0.0,  "tokens": 1},
+	{"cantidad": 25,  "horas": 3.0,  "tokens": 0},
+	{"cantidad": 50,  "horas": 6.0,  "tokens": 1},
+	{"cantidad": 100, "horas": 12.0, "tokens": 2},
+]
+
+# Un true/false por cada hito de arriba, en el mismo orden. Empieza todo en
+# false porque nadie ha reclamado nada todavía.
+var hitos_video_reclamados: Array = [false, false, false, false, false]
 
 # ─────────────────────────────────────────
 #  SEÑALES
@@ -182,6 +197,8 @@ signal overall_actualizado(nuevo_overall: int)
 signal tokens_actualizados(cantidad: int)
 signal mercado_premium_actualizado
 signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
+signal video_visto(fichas_ganadas: float)
+signal hito_video_alcanzado(cantidad_videos: int, fichas_ganadas: float, tokens_ganados: int)
 
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
 
@@ -190,13 +207,13 @@ signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, toke
 # ─────────────────────────────────────────
 func _ready() -> void:
 	cargar()
-	palco_vip_nivel = 9  # ← LÍNEA TEMPORAL DE PRUEBA, BORRAR DESPUÉS
 	if rivales.is_empty():
 		_generar_rivales()
 	recalcular_produccion()
 	_iniciar_idle_timer()
 	_verificar_rotacion_mercado()
 	_verificar_rotacion_mercado_premium()
+	_verificar_reset_diario_videos()
 
 
 func _notification(what: int) -> void:
@@ -260,12 +277,8 @@ func gastar_fichas(cantidad: float) -> bool:
 #  ESTADIO — costes y mejoras
 # ─────────────────────────────────────────
 func _coste_exponencial(base: int, nivel: int) -> int:
-	# Niveles 1-20: curva de siempre.
 	if nivel <= NIVEL_TRAMO_COSTE:
 		return int(base * pow(MULTIPLICADOR_COSTE_TRAMO1, nivel - 1))
-	# Niveles 21-50: se parte del coste que tendría el nivel 20 con la curva
-	# original, y a partir de ahí se aplica la curva más suave. Así no hay
-	# un salto raro justo al cambiar de tramo, la progresión es continua.
 	var coste_fin_tramo1: float = base * pow(MULTIPLICADOR_COSTE_TRAMO1, NIVEL_TRAMO_COSTE - 1)
 	var niveles_en_tramo2: int  = nivel - NIVEL_TRAMO_COSTE
 	return int(coste_fin_tramo1 * pow(MULTIPLICADOR_COSTE_TRAMO2, niveles_en_tramo2))
@@ -273,9 +286,6 @@ func _coste_exponencial(base: int, nivel: int) -> int:
 func esta_nivel_maximo(nivel: int) -> bool:
 	return nivel >= NIVEL_MAXIMO_EDIFICIO
 
-# ── NUEVO — Formateador de números grandes (K/M/B/T) ───────────────────────
-# A partir de nivel ~30 los costes se vuelven cifras enormes; sin esto la
-# UI sería ilegible. Reutilizable desde cualquier tab (Estadio, TopBar...).
 func formatear_numero(valor: float) -> String:
 	var abs_valor: float = abs(valor)
 	if abs_valor >= 1_000_000_000_000.0:
@@ -289,7 +299,6 @@ func formatear_numero(valor: float) -> String:
 	else:
 		return "%d" % int(valor)
 
-# ── NUEVO — Tokens de hito para Palco VIP / Academia ───────────────────────
 func _calcular_tokens_hito(base: int, multiplicador: float, nivel: int) -> int:
 	var tier: int = (nivel / INTERVALO_HITO_TOKENS) - 1
 	return int(round(base * pow(multiplicador, tier)))
@@ -515,11 +524,6 @@ func segundos_para_rotacion() -> int:
 	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
 
 
-# ── NUEVO — Coste dinámico y rotación forzada ──────────────────────────────
-# Función genérica: recibe cuánto tiempo queda y cuánto dura el ciclo
-# completo, y devuelve el coste según el tramo de % en el que caiga.
-# Es la MISMA función para el mercado normal (8h) y el premium (12h),
-# así no duplicamos lógica aunque tengan duraciones distintas.
 func _calcular_coste_rotacion(segundos_restantes: int, duracion_total: int) -> int:
 	if duracion_total <= 0:
 		return COSTE_ROTACION_TRAMO_4
@@ -608,6 +612,95 @@ func segundos_para_rotacion_premium() -> int:
 	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
 	return max(0, int(ROTACION_MERCADO_PREMIUM_SEGUNDOS - transcurrido))
+
+
+# ─────────────────────────────────────────
+#  VÍDEOS RECOMPENSADOS — lógica (Bloque 3)
+# ─────────────────────────────────────────
+
+# Devuelve la fecha de hoy como texto "AAAA-MM-DD", para comparar días.
+func _obtener_fecha_hoy() -> String:
+	var dt = Time.get_datetime_dict_from_system()
+	return "%04d-%02d-%02d" % [dt.year, dt.month, dt.day]
+
+# Si ha cambiado el día desde el último vídeo, resetea el contador diario.
+# Se llama SIEMPRE antes de comprobar si se puede ver un vídeo.
+func _verificar_reset_diario_videos() -> void:
+	var hoy: String = _obtener_fecha_hoy()
+	if fecha_ultimo_video_dia != hoy:
+		fecha_ultimo_video_dia = hoy
+		videos_vistos_hoy      = 0
+
+# Esto es lo que consulta la UI para saber si el botón "Ver vídeo" debe
+# estar activo o desactivado (cooldown Y máximo diario).
+func puede_ver_video() -> bool:
+	_verificar_reset_diario_videos()
+	if videos_vistos_hoy >= VIDEOS_MAXIMOS_DIA:
+		return false
+	var ahora: float = Time.get_unix_time_from_system()
+	if ahora - ultimo_video_timestamp < VIDEO_COOLDOWN_SEGUNDOS:
+		return false
+	return true
+
+# Para mostrar una cuenta atrás tipo "disponible en 03:24".
+func segundos_para_siguiente_video() -> int:
+	var ahora: float = Time.get_unix_time_from_system()
+	return max(0, int(VIDEO_COOLDOWN_SEGUNDOS - (ahora - ultimo_video_timestamp)))
+
+# Para mostrar "12/25 vídeos hoy".
+func videos_restantes_hoy() -> int:
+	_verificar_reset_diario_videos()
+	return max(0, VIDEOS_MAXIMOS_DIA - videos_vistos_hoy)
+
+# Comprueba todos los hitos pendientes y reparte el premio de los que se
+# hayan alcanzado. Devuelve la lista de hitos alcanzados en esta llamada
+# (normalmente estará vacía, o tendrá 1 elemento).
+func _comprobar_hitos_video() -> Array:
+	var alcanzados: Array = []
+	for i in HITOS_VIDEOS.size():
+		if hitos_video_reclamados[i]:
+			continue
+		var hito: Dictionary = HITOS_VIDEOS[i]
+		if videos_vistos_total >= hito["cantidad"]:
+			hitos_video_reclamados[i] = true
+			var fichas_hito: float = 0.0
+			if hito["horas"] > 0.0:
+				fichas_hito = fichas_por_segundo * hito["horas"] * 3600.0
+				añadir_fichas(fichas_hito)
+			if hito["tokens"] > 0:
+				tokens += hito["tokens"]
+				emit_signal("tokens_actualizados", tokens)
+			emit_signal("hito_video_alcanzado", hito["cantidad"], fichas_hito, hito["tokens"])
+			alcanzados.append({
+				"cantidad": hito["cantidad"],
+				"fichas":   fichas_hito,
+				"tokens":   hito["tokens"]
+			})
+	return alcanzados
+
+# Esta es la función que llamarás cuando el vídeo termine de reproducirse.
+# En Fase 5 la conectarás al callback "on_reward_earned" de AdMob.
+# Por ahora, mientras el botón está desactivado en la UI, no se llama a nada.
+func ver_video_recompensado() -> Dictionary:
+	if not puede_ver_video():
+		return {"exito": false}
+
+	var fichas_ganadas: float = fichas_por_segundo * VIDEO_RECOMPENSA_MINUTOS * 60.0
+	añadir_fichas(fichas_ganadas)
+
+	ultimo_video_timestamp = Time.get_unix_time_from_system()
+	videos_vistos_hoy      += 1
+	videos_vistos_total    += 1
+
+	emit_signal("video_visto", fichas_ganadas)
+
+	var hitos_alcanzados: Array = _comprobar_hitos_video()
+
+	return {
+		"exito":          true,
+		"fichas_ganadas": fichas_ganadas,
+		"hitos":          hitos_alcanzados
+	}
 
 
 # ─────────────────────────────────────────
@@ -764,6 +857,11 @@ func guardar() -> void:
 		"trofeos":                  trofeos,
 		"mejor_division_alcanzada": mejor_division_alcanzada,
 		"partidos_totales":         partidos_totales,
+		"ultimo_video_timestamp":   ultimo_video_timestamp,
+		"videos_vistos_hoy":        videos_vistos_hoy,
+		"fecha_ultimo_video_dia":   fecha_ultimo_video_dia,
+		"videos_vistos_total":      videos_vistos_total,
+		"hitos_video_reclamados":   hitos_video_reclamados,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -812,6 +910,11 @@ func cargar() -> void:
 	trofeos                         = datos.get("trofeos", 0)
 	mejor_division_alcanzada        = datos.get("mejor_division_alcanzada", nivel_division)
 	partidos_totales                = datos.get("partidos_totales", 0)
+	ultimo_video_timestamp          = datos.get("ultimo_video_timestamp", 0.0)
+	videos_vistos_hoy               = datos.get("videos_vistos_hoy", 0)
+	fecha_ultimo_video_dia          = datos.get("fecha_ultimo_video_dia", "")
+	videos_vistos_total             = datos.get("videos_vistos_total", 0)
+	hitos_video_reclamados          = datos.get("hitos_video_reclamados", [false, false, false, false, false])
 
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
