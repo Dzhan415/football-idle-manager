@@ -1,0 +1,171 @@
+[gd_scene format=3 uid="uid://da1so2plne8gr"]
+
+[ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
+[ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="2_c01mt"]
+[ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
+[ext_resource type="Texture2D" uid="uid://cys5ppncbj837" path="res://assets/images/fondo_estadio.png" id="2_wp0k4"]
+[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
+[ext_resource type="StyleBox" uid="uid://cmljqxbuleabd" path="res://assets/theme/panel_tab.tres" id="4_lhr70"]
+[ext_resource type="Texture2D" uid="uid://cf4nvkyciqxr5" path="res://assets/images/coin_gold.png" id="4_q8u5g"]
+[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
+[ext_resource type="Texture2D" uid="uid://bm16gu2n2dale" path="res://assets/images/escudo_cdm.png" id="5_jlsqs"]
+[ext_resource type="Script" uid="uid://b81cnsb8u2rpp" path="res://scenes/MercadoTab.gd" id="5_vcsgt"]
+[ext_resource type="PackedScene" uid="uid://p3kte8a3ylr4" path="res://scenes/Tabs/MercadoTab.tscn" id="10_wp0k4"]
+[ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
+
+[sub_resource type="Theme" id="Theme_nxtc6"]
+default_font = ExtResource("2_c01mt")
+default_font_size = 16
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wp0k4"]
+bg_color = Color(0.039215688, 0.08627451, 0.15686275, 0.8627451)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lhr70"]
+bg_color = Color(0.05882353, 0.2901961, 0.14117648, 0.8235294)
+
+[node name="Main" type="Node" unique_id=64779774]
+script = ExtResource("1_elqb8")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1812247138]
+
+[node name="Fondo" type="TextureRect" parent="CanvasLayer" unique_id=1864724181]
+offset_right = 1152.0
+offset_bottom = 653.0
+texture = ExtResource("2_wp0k4")
+stretch_mode = 6
+
+[node name="UI" type="VBoxContainer" parent="CanvasLayer" unique_id=1325662606]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Theme_nxtc6")
+
+[node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1779155938]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_wp0k4")
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/UI/TopBar" unique_id=925574513]
+layout_mode = 2
+
+[node name="FichasLabel" type="Label" parent="CanvasLayer/UI/TopBar/HBoxContainer" unique_id=1702606443]
+layout_mode = 2
+
+[node name="FpsLabel" type="Label" parent="CanvasLayer/UI/TopBar/HBoxContainer" unique_id=576308025]
+layout_mode = 2
+
+[node name="TextureRect" type="TextureRect" parent="CanvasLayer/UI/TopBar/HBoxContainer" unique_id=1542225294]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+texture = ExtResource("4_q8u5g")
+
+[node name="TokensLabel" type="Label" parent="CanvasLayer/UI/TopBar/HBoxContainer" unique_id=1026732127]
+layout_mode = 2
+
+[node name="TabContainer" type="TabContainer" parent="CanvasLayer/UI" unique_id=635755292]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_lhr70")
+current_tab = 0
+
+[node name="Club" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=681212867]
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("2_rvslj")
+metadata/_tab_index = 0
+
+[node name="Escudo" type="TextureRect" parent="CanvasLayer/UI/TabContainer/Club" unique_id=1105928954]
+layout_mode = 2
+texture = ExtResource("5_jlsqs")
+stretch_mode = 5
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Club" unique_id=934425551]
+layout_mode = 2
+
+[node name="TituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=1860536398]
+layout_mode = 2
+text = "Tu Club"
+
+[node name="ClickButton" type="Button" parent="CanvasLayer/UI/TabContainer/Club/VBoxContainer" unique_id=727398177]
+layout_mode = 2
+text = "+1 Ficha"
+
+[node name="Estadio" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1737781354]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("3_0bbpv")
+metadata/_tab_index = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio" unique_id=1459428660]
+layout_mode = 2
+
+[node name="GradasPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1296919267]
+layout_mode = 2
+
+[node name="GradasTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=990251243]
+layout_mode = 2
+text = "🏟️ Gradas — Nivel 1"
+
+[node name="GradasInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2074387321]
+layout_mode = 2
+text = "+0.5/s | Coste: 50"
+
+[node name="GradasButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/GradasPanel" unique_id=2116183016]
+layout_mode = 2
+text = "Mejorar"
+
+[node name="TiendaPanel" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer" unique_id=1056527277]
+layout_mode = 2
+
+[node name="TiendaTituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=1330464910]
+layout_mode = 2
+text = "🏪 Tienda — Nivel 1"
+
+[node name="TiendaInfoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=2139964849]
+layout_mode = 2
+text = "+0.3/s | Coste: 40"
+
+[node name="TiendaButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=749813144]
+layout_mode = 2
+text = "Mejorar"
+
+[node name="Liga" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=786711363]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("4_rarhs")
+metadata/_tab_index = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Liga" unique_id=1909392134]
+layout_mode = 2
+
+[node name="JornadaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1589876121]
+layout_mode = 2
+text = "Jornada 1 de 5"
+
+[node name="PuntosLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1727921898]
+layout_mode = 2
+text = "Puntos: 0"
+
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1868134081]
+layout_mode = 2
+text = "⚽ Jugar Partido"
+
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
+layout_mode = 2
+
+[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=278952168]
+layout_mode = 2
+columns = 6
+
+[node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
+layout_mode = 2
+script = ExtResource("5_vcsgt")
+
+[node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 4

@@ -3,15 +3,14 @@ extends PanelContainer
 
 @onready var edificios_container: VBoxContainer = $VBoxContainer
 
-# ── NUEVO — Control de la notificación de hito, para poder reemplazarla
-# si llegan dos hitos muy seguidos (poco probable, pero por seguridad).
+# Control de la notificación de hito, para poder reemplazarla si llegan
+# dos hitos muy seguidos (poco probable, pero por seguridad).
 var notificacion_actual: PanelContainer = null
 
 func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
 	GameManager.estadio_mejorado.connect(func(_e, _n): _construir_edificios())
-	# ── NUEVO — Escuchamos el hito de tokens de Palco VIP / Academia ────────
 	GameManager.hito_edificio_alcanzado.connect(_on_hito_edificio_alcanzado)
 	_construir_edificios()
 
@@ -57,6 +56,19 @@ func _crear_icono(ruta: String) -> TextureRect:
 	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.expand_mode          = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size_flags_vertical  = Control.SIZE_SHRINK_CENTER
+	return icon
+
+
+# Icono de token reutilizable (el mismo que se usa en "Desbloquear" y en
+# la notificación de hito). Con expand_mode = EXPAND_IGNORE_SIZE para que
+# el tamaño se respete siempre, tocara asset que tocara.
+func _crear_icono_token(tamano: Vector2) -> TextureRect:
+	var icon = TextureRect.new()
+	icon.texture             = load("res://assets/images/coin_gold.png")
+	icon.custom_minimum_size = tamano
+	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return icon
 
 
@@ -160,11 +172,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
 
-		var coin_img = TextureRect.new()
-		coin_img.texture             = load("res://assets/images/coin_gold.png")
-		coin_img.custom_minimum_size = Vector2(22, 22)
-		coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		info_hbox.add_child(coin_img)
+		info_hbox.add_child(_crear_icono_token(Vector2(34, 34)))
 
 		vbox.add_child(info_hbox)
 		btn.text     = "Desbloquear"
@@ -229,7 +237,7 @@ func _on_desbloquear(id: String) -> void:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-#  NUEVO — Aviso visual al alcanzar un hito de tokens (nivel 10/20/30/40/50)
+#  Aviso visual al alcanzar un hito de tokens (nivel 10/20/30/40/50)
 # ─────────────────────────────────────────────────────────────────────────
 func _on_hito_edificio_alcanzado(edificio: String, nivel: int, tokens_ganados: int) -> void:
 	_mostrar_notificacion_hito(edificio, nivel, tokens_ganados)
@@ -259,11 +267,7 @@ func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: in
 	lbl.add_theme_color_override("font_color", Color(1, 1, 1))
 	hbox.add_child(lbl)
 
-	var coin_img = TextureRect.new()
-	coin_img.texture             = load("res://assets/images/coin_gold.png")
-	coin_img.custom_minimum_size = Vector2(18, 18)
-	coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hbox.add_child(coin_img)
+	hbox.add_child(_crear_icono_token(Vector2(34, 34)))
 
 	panel.add_child(hbox)
 	edificios_container.add_child(panel)

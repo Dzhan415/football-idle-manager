@@ -14,6 +14,11 @@ const COLOR_ZONA_ASCENSO: Color  = Color(0.10, 0.48, 0.24, 0.55)  # verde
 const COLOR_ZONA_DESCENSO: Color = Color(0.70, 0.15, 0.15, 0.50)  # rojo
 const COLOR_FONDO_TRANSPARENTE: Color = Color(0, 0, 0, 0)
 
+# Icono que marca tu fila en la clasificación. Si el archivo todavía no
+# existe (por ejemplo, si se ha movido de carpeta), caemos en el emoji
+# "⭐" como respaldo, para que la tabla nunca se quede sin ese marcador.
+const RUTA_ESTRELLA: String = "res://assets/images/star.png"
+
 func _ready() -> void:
 	# ── Panel semitransparente ─────────────────────────────────────────────
 	var style = StyleBoxFlat.new()
@@ -48,6 +53,9 @@ func _ready() -> void:
 	jugar_button.pressed.connect(_on_jugar_pressed)
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
+	# Si cambias el nombre del club estando en esta pestaña, la tabla se
+	# refresca en el momento sin tener que jugar un partido para verlo.
+	GameManager.club_nombre_actualizado.connect(_on_club_nombre_actualizado)
 	_actualizar_ui()
 
 func _on_jugar_pressed() -> void:
@@ -67,6 +75,9 @@ func _on_partido_jugado(resultado: Dictionary) -> void:
 		resultado["recompensa"]
 	]
 	_actualizar_ui()
+
+func _on_club_nombre_actualizado(_nuevo_nombre: String) -> void:
+	_construir_tabla(GameManager.get_clasificacion())
 
 func _actualizar_ui() -> void:
 	var jornadas_totales = GameManager.rivales.size()
@@ -134,6 +145,52 @@ func _crear_celda(texto: String, alineacion: int, color_texto: Color, color_fond
 	return celda
 
 
+# Celda específica para la columna EQUIPO: igual que _crear_celda, pero
+# con hueco para el icono de estrella delante del nombre cuando es tu fila.
+# La separamos de _crear_celda en vez de meter un "if" ahí dentro porque
+# esta sí necesita un HBoxContainer interno (icono + texto) y las demás
+# columnas (puntos, goles...) no lo necesitan.
+func _crear_celda_equipo(nombre: String, es_jugador: bool, color_texto: Color, color_fondo: Color) -> PanelContainer:
+	var celda = PanelContainer.new()
+	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	if color_fondo.a > 0.0:
+		var style = StyleBoxFlat.new()
+		style.bg_color             = color_fondo
+		style.content_margin_left   = 4
+		style.content_margin_right  = 4
+		style.content_margin_top    = 4
+		style.content_margin_bottom = 4
+		celda.add_theme_stylebox_override("panel", style)
+
+	var hbox = HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 4)
+
+	if es_jugador:
+		if ResourceLoader.exists(RUTA_ESTRELLA):
+			var icono = TextureRect.new()
+			icono.texture             = load(RUTA_ESTRELLA)
+			icono.custom_minimum_size = Vector2(26, 26)
+			icono.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icono.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
+			hbox.add_child(icono)
+		else:
+			var estrella_txt = Label.new()
+			estrella_txt.text = "⭐"
+			hbox.add_child(estrella_txt)
+
+	var lbl = Label.new()
+	lbl.text                  = nombre
+	lbl.add_theme_color_override("font_color", color_texto)
+	lbl.clip_text              = true
+	lbl.text_overrun_behavior  = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.size_flags_horizontal  = Control.SIZE_EXPAND_FILL
+	hbox.add_child(lbl)
+
+	celda.add_child(hbox)
+	return celda
+
+
 func _construir_tabla(tabla: Array) -> void:
 	for child in clasificacion_container.get_children():
 		child.queue_free()
@@ -151,7 +208,10 @@ func _construir_tabla(tabla: Array) -> void:
 	# Filas de equipos
 	for i in tabla.size():
 		var e = tabla[i]
-		var es_tu_equipo = "Tu Equipo" in e["nombre"]
+		# Antes se comparaba texto ("Tu Equipo" in nombre); ahora el club
+		# puede llamarse de cualquier forma, así que usamos el campo
+		# explícito "es_jugador" que ya viene de GameManager.get_clasificacion().
+		var es_jugador   = e.get("es_jugador", false)
 		var es_primero   = (i == 0) and zona_ascenso_activa
 		var es_ultimo    = (i == tabla.size() - 1) and zona_descenso_activa
 
@@ -162,20 +222,20 @@ func _construir_tabla(tabla: Array) -> void:
 			color_fondo = COLOR_ZONA_DESCENSO
 
 		var color_texto: Color = Color.WHITE
-		if es_tu_equipo:
+		if es_jugador:
 			color_texto = Color(1.0, 0.85, 0.2)
 
-		var celdas = [
-			str(i + 1), e["nombre"],
+		clasificacion_container.add_child(_crear_celda(str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo))
+		clasificacion_container.add_child(_crear_celda_equipo(e["nombre"], es_jugador, color_texto, color_fondo))
+
+		var celdas_numericas = [
 			str(int(e["puntos"])), str(int(e["pg"])),
 			str(int(e["pe"])),    str(int(e["pp"])),
 			str(int(e["gf"])),    str(int(e["gc"]))
 		]
-		for j in celdas.size():
-			var alineacion = HORIZONTAL_ALIGNMENT_LEFT if j == 1 \
-									   else HORIZONTAL_ALIGNMENT_CENTER
+		for texto in celdas_numericas:
 			clasificacion_container.add_child(
-				_crear_celda(celdas[j], alineacion, color_texto, color_fondo)
+				_crear_celda(texto, HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo)
 			)
 
 
