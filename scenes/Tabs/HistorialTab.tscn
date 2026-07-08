@@ -1,0 +1,183 @@
+[gd_scene format=3 uid="uid://b2r8hlhhtdywt"]
+
+[ext_resource type="Script" uid="uid://5svwnut1j1if" path="res://scripts/HistorialTab.gd" id="1_s4gwp"]
+
+[node name="HistorialTab" type="Control" unique_id=1703907071]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_s4gwp")
+
+[node name="ScrollContainer" type="ScrollContainer" parent="." unique_id=1906476129]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="ScrollContainer" unique_id=237121486]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TituloTemporada" type="Label" parent="ScrollContainer/VBoxContainer" unique_id=595847687]
+layout_mode = 2
+text = "TEMPORADA ACTUAL"
+
+[node name="PanelTemporada" type="PanelContainer" parent="ScrollContainer/VBoxContainer" unique_id=2035447742]
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="ScrollContainer/VBoxContainer/PanelTemporada" unique_id=1408513098]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="GridTemporada" type="GridContainer" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer" unique_id=431378464]
+layout_mode = 2
+columns = 2
+
+[node name="LabelTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=218313531]
+layout_mode = 2
+text = "Temporada"
+
+[node name="ValTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=19010491]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelDivision" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=505334835]
+layout_mode = 2
+text = "División"
+
+[node name="ValDivision" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1072231614]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelPuntos" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1489858547]
+layout_mode = 2
+text = "Puntos"
+
+[node name="ValPuntos" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=467545701]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelGanados" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1151348870]
+layout_mode = 2
+text = "Partidos ganados"
+
+[node name="ValGanados" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=103516770]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelEmpatados" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1900456557]
+layout_mode = 2
+text = "Partidos empatados"
+
+[node name="ValEmpatados" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=564853922]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelPerdidos" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=254246423]
+layout_mode = 2
+text = "Partidos perdidos"
+
+[node name="ValPerdidos" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1355285595]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelGF" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=588350731]
+layout_mode = 2
+text = "Goles a favor"
+
+[node name="ValGF" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=1460681059]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelGC" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=980463312]
+layout_mode = 2
+text = "Goles en contra"
+
+[node name="ValGC" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=639620747]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelRacha" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=765360955]
+layout_mode = 2
+text = "Racha actual"
+
+[node name="ValRachaActual" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada" unique_id=2133596104]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HSeparator" type="HSeparator" parent="ScrollContainer/VBoxContainer" unique_id=924607760]
+layout_mode = 2
+
+[node name="TituloHistorial" type="Label" parent="ScrollContainer/VBoxContainer" unique_id=1601545893]
+layout_mode = 2
+text = "HISTORIAL TOTAL"
+
+[node name="PanelHistorial" type="PanelContainer" parent="ScrollContainer/VBoxContainer" unique_id=614099456]
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="ScrollContainer/VBoxContainer/PanelHistorial" unique_id=1186817140]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="GridHistorial" type="GridContainer" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer" unique_id=1144767623]
+layout_mode = 2
+columns = 2
+
+[node name="PartidosTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1585915142]
+layout_mode = 2
+text = "Partidos totales"
+
+[node name="ValPartidosTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1397188391]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelTrofeos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1542821268]
+layout_mode = 2
+text = "Trofeos"
+
+[node name="ValTrofeos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=636714825]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelAscensos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=658235268]
+layout_mode = 2
+text = "Ascensos"
+
+[node name="ValAscensos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=378145966]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelDescensos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1118938680]
+layout_mode = 2
+text = "Descensos"
+
+[node name="ValDescensos" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=2026254079]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelMejorDivision" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=2050917587]
+layout_mode = 2
+text = "Mejor división"
+
+[node name="ValMejorDivision" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=842682547]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelRachaMaxima" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1626720038]
+layout_mode = 2
+text = "Racha máxima"
+
+[node name="ValRachaMaxima" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=2045014381]
+unique_name_in_owner = true
+layout_mode = 2

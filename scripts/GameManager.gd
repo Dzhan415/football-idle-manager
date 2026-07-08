@@ -5,70 +5,361 @@ extends Node
 #  MONEDAS
 # ─────────────────────────────────────────
 var fichas: float = 0.0
-var tokens: int = 0
+var tokens: int   = 0
 var offline_fichas_pendientes: float = 0.0
 var offline_segundos_pendientes: int = 0
+
+# ─────────────────────────────────────────
+#  CLUB — IDENTIDAD (nombre y escudo)
+# ─────────────────────────────────────────
+var club_nombre: String        = "Tu Club"
+var club_escudo_indice: int    = -1     # -1 = todavía no ha elegido escudo
+var nombre_cambiado_gratis: bool = false
+var escudo_cambiado_gratis: bool = false
+
+const COSTE_TOKEN_CAMBIO_NOMBRE: int = 1
+const COSTE_TOKEN_CAMBIO_ESCUDO: int = 1
+const NUM_ESCUDOS_DISPONIBLES: int   = 20
+
+# ─────────────────────────────────────────
+#  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
+# ─────────────────────────────────────────
+# Mismo patrón que la identidad de Club (primer cambio gratis, luego
+# cuesta), pero pagando FICHAS en vez de tokens: esto es el sumidero de
+# fichas secundario que pedimos en el diseño del bloque, no un gasto de
+# recurso premium.
+var estadio_nombre: String      = "Estadio Municipal"
+var estadio_bandera_indice: int = -1   # -1 = todavía no ha elegido bandera
+var estadio_cesped_indice: int  = 0    # 0 = Verde clásico por defecto
+
+var estadio_nombre_cambiado_gratis: bool  = false
+var estadio_bandera_cambiada_gratis: bool = false
+var estadio_cesped_cambiado_gratis: bool  = false
+
+const COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO: float = 300.0
+const COSTE_FICHAS_CAMBIO_BANDERA: float        = 500.0
+const COSTE_FICHAS_CAMBIO_CESPED: float         = 150.0
+const NUM_BANDERAS_DISPONIBLES: int             = 15
+
+# Cada césped es un patrón dibujado por código (sin imágenes nuevas):
+# "solido" pinta un color liso, el resto alternan color_principal y
+# color_secundario en la forma que indica su nombre.
+const CONFIG_CESPED: Array = [
+	{"nombre": "Verde clásico",       "patron": "solido",   "color_principal": Color("#1A7A3C"), "color_secundario": Color("#1A7A3C")},
+	{"nombre": "Rayas verticales",    "patron": "rayas_v",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+	{"nombre": "Rayas diagonales",    "patron": "rayas_d",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+	{"nombre": "Cuadros",             "patron": "cuadros",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+	{"nombre": "Círculos concéntricos", "patron": "circulos", "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+	{"nombre": "Rombos",              "patron": "rombos",   "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+	{"nombre": "Ondulado",            "patron": "ondas",    "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
+]
 
 # ─────────────────────────────────────────
 #  PRODUCCIÓN IDLE
 # ─────────────────────────────────────────
 var fichas_por_segundo: float = 0.0
 
-const PRODUCCION_BASE: float = 0.2
-const BONUS_GRADAS: float    = 0.5
-const BONUS_TIENDA: float    = 0.3
+const PRODUCCION_BASE: float    = 0.2
+const BONUS_GRADAS: float       = 0.5
+const BONUS_TIENDA: float       = 0.8
+const BONUS_CAFETERIA: float    = 1.3
+const BONUS_SALA_PRENSA: float  = 2.0
+const BONUS_PALCO_VIP: float    = 3.5
+const BONUS_ACADEMIA: float     = 5.0
 
 # ─────────────────────────────────────────
-#  ESTADIO
+#  ESTADIO — niveles y costes base
 # ─────────────────────────────────────────
-var gradas_nivel: int = 1
-var tienda_nivel: int = 1
+var gradas_nivel: int      = 1
+var tienda_nivel: int      = 1
+var cafeteria_nivel: int   = 1
+var sala_prensa_nivel: int = 1
+var palco_vip_nivel: int   = 1
+var academia_nivel: int    = 1
 
-const COSTE_BASE_GRADAS: int = 50
-const COSTE_BASE_TIENDA: int = 40
+var palco_vip_desbloqueado: bool = false
+var academia_desbloqueada: bool  = false
+
+const COSTE_BASE_GRADAS: int      = 50
+const COSTE_BASE_TIENDA: int      = 150
+const COSTE_BASE_CAFETERIA: int   = 350
+const COSTE_BASE_SALA_PRENSA: int = 800
+const COSTE_BASE_PALCO_VIP: int   = 1800
+const COSTE_BASE_ACADEMIA: int    = 3500
+
+const COSTE_TOKEN_PALCO_VIP: int  = 5
+const COSTE_TOKEN_ACADEMIA: int   = 10
+
+const NIVEL_MAXIMO_EDIFICIO: int        = 50
+const NIVEL_TRAMO_COSTE: int            = 20
+const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
+const MULTIPLICADOR_COSTE_TRAMO2: float = 1.3
+
+const PALCO_VIP_TOKENS_BASE: int   = 2
+const PALCO_VIP_TOKENS_MULT: float = 1.6
+const ACADEMIA_TOKENS_BASE: int    = 3
+const ACADEMIA_TOKENS_MULT: float  = 1.7
+const INTERVALO_HITO_TOKENS: int   = 10
 
 # ─────────────────────────────────────────
 #  EQUIPO Y LIGA
 # ─────────────────────────────────────────
-var overall_equipo: int = 50
-var division: int = 5
-var temporada: int = 1
+var overall_equipo: int = 45
+var nivel_division: int = 1
+var temporada: int      = 1
 var jornada_actual: int = 0
-var puntos: int = 0
-var partidos_ganados: int = 0
+var puntos: int         = 0
+var partidos_ganados: int   = 0
 var partidos_empatados: int = 0
-var partidos_perdidos: int = 0
-var goles_favor: int = 0
+var partidos_perdidos: int  = 0
+var goles_favor: int  = 0
 var goles_contra: int = 0
+
+var racha_actual: int             = 0
+var racha_maxima: int             = 0
+var ascensos_totales: int         = 0
+var descensos_totales: int        = 0
+var trofeos: int                  = 0
+var mejor_division_alcanzada: int = 1
+var partidos_totales: int         = 0
+
+# ─────────────────────────────────────────
+#  CONFIGURACIÓN DE DIVISIONES
+# ─────────────────────────────────────────
+const CONFIG_DIVISIONES: Array = [
+	{"equipos":  6, "ovr_min": 48, "ovr_max": 52},
+	{"equipos":  6, "ovr_min": 51, "ovr_max": 55},
+	{"equipos":  6, "ovr_min": 54, "ovr_max": 58},
+	{"equipos":  8, "ovr_min": 57, "ovr_max": 61},
+	{"equipos":  8, "ovr_min": 60, "ovr_max": 64},
+	{"equipos":  8, "ovr_min": 63, "ovr_max": 67},
+	{"equipos": 10, "ovr_min": 66, "ovr_max": 70},
+	{"equipos": 10, "ovr_min": 69, "ovr_max": 73},
+	{"equipos": 10, "ovr_min": 72, "ovr_max": 76},
+	{"equipos": 12, "ovr_min": 75, "ovr_max": 79},
+	{"equipos": 12, "ovr_min": 78, "ovr_max": 82},
+	{"equipos": 12, "ovr_min": 81, "ovr_max": 85},
+	{"equipos": 14, "ovr_min": 84, "ovr_max": 88},
+	{"equipos": 14, "ovr_min": 87, "ovr_max": 91},
+	{"equipos": 14, "ovr_min": 90, "ovr_max": 95},
+]
+
+# Recompensas por partido — 21 entradas (7 tiers × 3 sub-niveles del
+# Bloque 5). El juego actual solo llega a nivel_division 15 (5 tiers),
+# así que las últimas 6 filas (Segunda/Primera División) quedan dormidas
+# hasta que ampliemos divisiones — no hay que tocar esto otra vez.
+const CONFIG_RECOMPENSAS_PARTIDO: Array = [
+	{"victoria": 10.0, "empate": 5.0,  "derrota": 1.0},   # Provincial III
+	{"victoria": 11.0, "empate": 5.5,  "derrota": 1.1},   # Provincial II
+	{"victoria": 12.0, "empate": 6.0,  "derrota": 1.2},   # Provincial I
+	{"victoria": 13.0, "empate": 6.5,  "derrota": 1.3},   # Regional III
+	{"victoria": 14.0, "empate": 7.0,  "derrota": 1.4},   # Regional II
+	{"victoria": 15.0, "empate": 7.5,  "derrota": 1.5},   # Regional I
+	{"victoria": 16.0, "empate": 8.0,  "derrota": 1.6},   # 3ª Fed III
+	{"victoria": 17.0, "empate": 8.5,  "derrota": 1.7},   # 3ª Fed II
+	{"victoria": 18.0, "empate": 9.0,  "derrota": 1.8},   # 3ª Fed I
+	{"victoria": 19.0, "empate": 9.5,  "derrota": 1.9},   # 2ª Fed III
+	{"victoria": 20.0, "empate": 10.0, "derrota": 2.0},   # 2ª Fed II
+	{"victoria": 21.0, "empate": 10.5, "derrota": 2.1},   # 2ª Fed I
+	{"victoria": 22.0, "empate": 11.0, "derrota": 2.2},   # 1ª Fed III
+	{"victoria": 23.0, "empate": 11.5, "derrota": 2.3},   # 1ª Fed II
+	{"victoria": 24.0, "empate": 12.0, "derrota": 2.4},   # 1ª Fed I
+	{"victoria": 25.0, "empate": 12.5, "derrota": 2.5},   # 2ª Div III
+	{"victoria": 26.0, "empate": 13.0, "derrota": 2.6},   # 2ª Div II
+	{"victoria": 27.0, "empate": 13.5, "derrota": 2.7},   # 2ª Div I
+	{"victoria": 28.0, "empate": 14.0, "derrota": 2.8},   # 1ª Div III
+	{"victoria": 30.0, "empate": 15.0, "derrota": 3.0},   # 1ª Div II
+	{"victoria": 32.0, "empate": 16.0, "derrota": 3.2},   # 1ª Div I
+]
+
+const POOL_NOMBRES_CLUBES: Array = [
+	"FC Vecindario",    "Atlético Barrio",   "Deportivo Local",  "UD Periferia",
+	"Racing Suburbio",  "Real Alameda",      "CF Montaña",       "Sporting Ribera",
+	"CD Vallejo",       "FC Estrella",       "Atlético Norte",   "Deportivo Sur",
+	"UD Poniente",      "Racing Levante",    "CF Tramontana",    "Real Fortuna",
+	"Sporting Colinas", "CD Esperanza",      "FC Progreso",      "UD Victoria",
+	"Atlético Cumbre",  "Deportivo Roca",    "Racing Praderas",  "CF Torrente",
+	"Real Campiña",     "Sporting Nobleza",  "CD Horizonte",     "FC Vanguardia",
+	"UD Cenit",         "Racing Altamira",   "CF Primavera",     "Real Veredas",
+	"Deportivo Cisne",  "FC Hidalgo",        "UD Serrano"
+]
 
 # ─────────────────────────────────────────
 #  RIVALES IA
 # ─────────────────────────────────────────
-var rivales: Array = [
-	{"nombre": "FC Vecindario",   "overall": 48, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
-	{"nombre": "Atlético Barrio", "overall": 50, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
-	{"nombre": "Deportivo Local", "overall": 52, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
-	{"nombre": "UD Periferia",    "overall": 47, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
-	{"nombre": "Racing Suburbio", "overall": 53, "puntos": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0},
-]
+var rivales: Array = []
 
 # ─────────────────────────────────────────
-#  MERCADO DE JUGADORES (NUEVO)
+#  MERCADO DE JUGADORES
 # ─────────────────────────────────────────
-var mercado_jugadores: Array = []
+var mercado_jugadores: Array      = []
 var tiempo_ultima_rotacion: float = 0.0
 
-const JUGADORES_EN_MERCADO: int    = 3
-const ROTACION_MERCADO_SEGUNDOS: int = 8 * 3600  # 8 horas
+const JUGADORES_EN_MERCADO: int      = 3
+const ROTACION_MERCADO_SEGUNDOS: int = 8 * 3600
 
-# Pool de nombres para generar jugadores aleatorios
 const NOMBRES_JUGADORES: Array = [
 	"Ramos", "García", "López", "Martínez", "Fernández",
 	"González", "Sánchez", "Pérez", "Díaz", "Torres",
 	"Jiménez", "Moreno", "Muñoz", "Álvarez", "Romero",
 	"Alonso", "Gutiérrez", "Navarro", "Serrano", "Molina",
-	"Castro", "Ortega", "Delgado", "Vega", "Rubio"
+	"Castro", "Ortega", "Delgado", "Vega", "Rubio",
+	"Iglesias", "Herrera", "Medina", "Guerrero", "Cabrera",
+	"Reyes", "Soto", "Campos", "Vidal", "Aguilar",
+	"Cortés", "Peña", "Flores", "Rojas", "Cano",
+	"Blanco", "Santos", "Marín", "Prieto", "Calvo",
+	"Cruz", "Gil", "Núñez", "Ibáñez", "Vargas",
+	"Montes", "Carmona", "Salas", "Lozano", "Fuentes",
+	"Pascual", "Domínguez", "Bravo", "Mendoza", "Rivas",
+	"Andrade", "Esteban", "Ferrer", "Duarte", "Bustos",
+	"Contreras", "Silva", "Rosales", "Escobar", "Cordero",
+	"Vicente", "Bernal", "Arroyo", "Paredes", "Villalba",
+	"Zamora", "Aranda", "Espinosa", "Cabello", "Ojeda"
 ]
+
+var mercado_premium: Array               = []
+const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
+
+var tiempo_ultima_rotacion_premium: float          = 0.0
+const ROTACION_MERCADO_PREMIUM_SEGUNDOS: int       = 12 * 3600
+
+const COSTE_ROTACION_TRAMO_1: int = 4
+const COSTE_ROTACION_TRAMO_2: int = 3
+const COSTE_ROTACION_TRAMO_3: int = 2
+const COSTE_ROTACION_TRAMO_4: int = 1
+
+# Overall "futuro" del Bloque 4.75 (rango real 45-120). overall_equipo
+# sigue topado en 99 con min() hasta que ese bloque se implemente, pero
+# el mercado premium ya genera jugadores pensando en el rango completo.
+const OVERALL_MAXIMO_FUTURO: int = 120
+
+# ─────────────────────────────────────────
+#  VÍDEOS RECOMPENSADOS (Bloque 3 — backend)
+# ─────────────────────────────────────────
+# Sistema A: cooldown + máximo diario (controla CUÁNDO se puede pulsar el botón)
+var ultimo_video_timestamp: float  = 0.0
+var videos_vistos_hoy: int         = 0
+var fecha_ultimo_video_dia: String = ""
+
+const VIDEO_COOLDOWN_SEGUNDOS: int = 5 * 60   # 5 minutos entre vídeo y vídeo
+const VIDEOS_MAXIMOS_DIA: int      = 25       # tope diario de seguridad (AdMob + economía)
+const VIDEO_RECOMPENSA_MINUTOS: float = 15.0  # cada vídeo da 15 min de producción actual
+
+# Sistema B: contador de por vida. Los HITOS de vídeos ahora se reclaman
+# igual que el resto de logros (ver sección LOGROS más abajo): llegar al
+# número de vídeos ya no paga solo, solo desbloquea el botón "Reclamar".
+var videos_vistos_total: int = 0
+
+# Cada hito: cuántos vídeos hacen falta, cuántas horas de producción da,
+# y cuántos tokens da. Si "horas" es 0, no se dan fichas extra en ese hito.
+const HITOS_VIDEOS: Array = [
+	{"cantidad": 4,   "horas": 1.0,  "tokens": 0},
+	{"cantidad": 10,  "horas": 0.0,  "tokens": 1},
+	{"cantidad": 25,  "horas": 3.0,  "tokens": 0},
+	{"cantidad": 50,  "horas": 6.0,  "tokens": 1},
+	{"cantidad": 100, "horas": 12.0, "tokens": 2},
+]
+
+# ─────────────────────────────────────────
+#  LOGROS (Bloque 4) — contadores y tablas
+# ─────────────────────────────────────────
+# Contador de fichajes de por vida. No existía antes: fichar_jugador() y
+# fichar_jugador_premium() no llevaban la cuenta de cuántos jugadores se
+# habían comprado en total, así que lo añadimos aquí.
+var jugadores_fichados_total: int = 0
+
+# Login diario
+var fecha_ultimo_login: String = ""
+var racha_login_actual: int    = 0
+var racha_login_maxima: int    = 0
+
+# Todas las tablas de logros usan el mismo formato: "cantidad" = objetivo,
+# "fichas" = premio fijo, "horas" = premio escalado a horas de producción
+# actual (solo Estadio lo usa), "tokens" = premio en tokens.
+const HITOS_ASCENSOS: Array = [
+	{"cantidad": 1,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 15, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+]
+const HITOS_FICHAJES: Array = [
+	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 20, "fichas": 500.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 50, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+]
+const HITOS_PARTIDOS: Array = [
+	{"cantidad": 10,  "fichas": 50.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,  "fichas": 300.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 200, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+]
+# Racha de victorias — tabla ampliada del Bloque 4.5 (antes era 3/5/10).
+# Calculado contra la probabilidad real de victoria (tope 90% por
+# partido en simular_partido()): encadenar 50 seguidas es ~0.5% de
+# posibilidades incluso siendo siempre muy superior al rival, de ahí
+# el premio final tan alto.
+const HITOS_RACHA_VICTORIAS: Array = [
+	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10, "fichas": 200.0, "horas": 0.0, "tokens": 1},
+	{"cantidad": 20, "fichas": 300.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 50, "fichas": 0.0,   "horas": 0.0, "tokens": 10},
+]
+const HITOS_LOGIN: Array = [
+	{"cantidad": 3,  "fichas": 50.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 7,  "fichas": 150.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 14, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 30, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+]
+# Estadio: el hito se compara contra el nivel MÁS ALTO entre los 6
+# edificios (el primero que llegue), no contra los 6 a la vez. Va aparte
+# del sistema de tokens de hito de Palco VIP/Academia del Bloque 2 para
+# no pagar dos veces por el mismo nivel subido.
+const HITOS_ESTADIO: Array = [
+	{"cantidad": 10, "fichas": 0.0, "horas": 0.5, "tokens": 0},
+	{"cantidad": 25, "fichas": 0.0, "horas": 2.0, "tokens": 0},
+	{"cantidad": 50, "fichas": 0.0, "horas": 0.0, "tokens": 1},
+]
+# Trofeos (Bloque 4.5) — cada campeonato (ascenso o campeón al tope de
+# división) suma un trofeo. Con las 21 divisiones del Bloque 5, subir
+# de Provincial III a Primera División I son 20 campeonatos, así que
+# "20" es el hito máximo real (recorrer la pirámide entera), no un
+# número arbitrario.
+const HITOS_TROFEOS: Array = [
+	{"cantidad": 1,  "fichas": 150.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,  "fichas": 250.0, "horas": 0.0, "tokens": 1},
+	{"cantidad": 5,  "fichas": 350.0, "horas": 0.0, "tokens": 2},
+	{"cantidad": 10, "fichas": 500.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 20, "fichas": 0.0,   "horas": 0.0, "tokens": 5},
+]
+
+# Cada categoría lleva DOS arrays de booleanos en vez de uno:
+# "disponibles"  -> ya se ha llegado al hito, pero el jugador aún no ha
+#                   pulsado "Reclamar". Todavía no se le ha dado nada.
+# "reclamados"   -> ya ha pulsado "Reclamar" y ya se le ha pagado.
+# Antes del Bloque 4 (parte 2) solo existía "reclamados" y el premio se
+# daba solo; ahora hace falta la acción del jugador.
+var hitos_ascensos_disponibles: Array = [false, false, false, false]
+var hitos_ascensos_reclamados: Array  = [false, false, false, false]
+
+var hitos_fichajes_disponibles: Array = [false, false, false]
+var hitos_fichajes_reclamados: Array  = [false, false, false]
+
+var hitos_partidos_disponibles: Array = [false, false, false]
+var hitos_partidos_reclamados: Array  = [false, false, false]
+
+var hitos_racha_disponibles: Array = [false, false, false, false]
+var hitos_racha_reclamados: Array  = [false, false, false, false]
+
+var hitos_login_disponibles: Array = [false, false, false, false]
+var hitos_login_reclamados: Array  = [false, false, false, false]
+
+var hitos_estadio_disponibles: Array = [false, false, false]
+var hitos_estadio_reclamados: Array  = [false, false, false]
+
+var hitos_video_disponibles: Array = [false, false, false, false, false]
+var hitos_video_reclamados: Array  = [false, false, false, false, false]
+
+var hitos_trofeos_disponibles: Array = [false, false, false, false, false]
+var hitos_trofeos_reclamados: Array  = [false, false, false, false, false]
 
 # ─────────────────────────────────────────
 #  SEÑALES
@@ -78,18 +369,41 @@ signal fichas_actualizadas(cantidad: float)
 signal produccion_actualizada(fps: float)
 signal estadio_mejorado(edificio: String, nivel: int)
 signal offline_earnings_recibidas(fichas_ganadas: float, segundos: int)
-signal mercado_actualizado        # NUEVO
-signal overall_actualizado(nuevo_overall: int)  # NUEVO
+signal mercado_actualizado
+signal overall_actualizado(nuevo_overall: int)
+signal tokens_actualizados(cantidad: int)
+signal mercado_premium_actualizado
+signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
+signal video_visto(fichas_ganadas: float)
 
+signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
+
+# Señales del sistema de Club / Logros
+signal club_nombre_actualizado(nuevo_nombre: String)
+signal club_escudo_actualizado(nuevo_indice: int)
+signal estadio_nombre_actualizado(nuevo_nombre: String)
+signal estadio_bandera_actualizada(nuevo_indice: int)
+signal estadio_cesped_actualizado(nuevo_indice: int)
+signal racha_login_actualizada(racha_actual: int, racha_maxima: int)
+# Se dispara cuando un hito LLEGA a su objetivo pero todavía no se ha
+# reclamado (la UI la usa para el aviso de "tienes recompensas esperando").
+signal logro_disponible(categoria: String, indice: int, cantidad: int)
+# Se dispara cuando el jugador PULSA "Reclamar" y se le paga el premio.
+signal logro_alcanzado(categoria: String, cantidad: int, fichas_ganadas: float, tokens_ganados: int)
 
 # ─────────────────────────────────────────
 #  ARRANQUE
 # ─────────────────────────────────────────
 func _ready() -> void:
 	cargar()
+	if rivales.is_empty():
+		_generar_rivales()
 	recalcular_produccion()
 	_iniciar_idle_timer()
-	_verificar_rotacion_mercado()  # NUEVO: genera mercado si está vacío o caducado
+	_verificar_rotacion_mercado()
+	_verificar_rotacion_mercado_premium()
+	_verificar_reset_diario_videos()
+	registrar_login_diario()
 
 
 func _notification(what: int) -> void:
@@ -98,11 +412,15 @@ func _notification(what: int) -> void:
 
 
 func recalcular_produccion() -> void:
-	fichas_por_segundo = (
-		PRODUCCION_BASE
-		+ gradas_nivel * BONUS_GRADAS
-		+ tienda_nivel * BONUS_TIENDA
-	)
+	fichas_por_segundo = PRODUCCION_BASE
+	fichas_por_segundo += gradas_nivel      * BONUS_GRADAS
+	fichas_por_segundo += tienda_nivel      * BONUS_TIENDA
+	fichas_por_segundo += cafeteria_nivel   * BONUS_CAFETERIA
+	fichas_por_segundo += sala_prensa_nivel * BONUS_SALA_PRENSA
+	if palco_vip_desbloqueado:
+		fichas_por_segundo += palco_vip_nivel * BONUS_PALCO_VIP
+	if academia_desbloqueada:
+		fichas_por_segundo += academia_nivel  * BONUS_ACADEMIA
 	emit_signal("produccion_actualizada", fichas_por_segundo)
 
 
@@ -111,14 +429,14 @@ func recalcular_produccion() -> void:
 # ─────────────────────────────────────────
 func _iniciar_idle_timer() -> void:
 	var timer := Timer.new()
-	timer.name = "IdleTimer"
+	timer.name      = "IdleTimer"
 	timer.wait_time = 1.0
 	timer.autostart = true
 	timer.timeout.connect(_on_idle_tick)
 	add_child(timer)
 
 	var autosave_timer := Timer.new()
-	autosave_timer.name = "AutosaveTimer"
+	autosave_timer.name      = "AutosaveTimer"
 	autosave_timer.wait_time = 30.0
 	autosave_timer.autostart = true
 	autosave_timer.timeout.connect(guardar)
@@ -130,7 +448,7 @@ func _on_idle_tick() -> void:
 
 
 # ─────────────────────────────────────────
-#  OPERACIONES DE ECONOMÍA
+#  ECONOMÍA
 # ─────────────────────────────────────────
 func añadir_fichas(cantidad: float) -> void:
 	fichas += cantidad
@@ -146,88 +464,780 @@ func gastar_fichas(cantidad: float) -> bool:
 
 
 # ─────────────────────────────────────────
-#  MEJORAS DE ESTADIO
+#  CLUB — IDENTIDAD (nombre y escudo)
 # ─────────────────────────────────────────
-func coste_gradas() -> int:
-	return gradas_nivel * COSTE_BASE_GRADAS
+# El primer cambio de nombre es gratis (nombre_cambiado_gratis empieza en
+# false). A partir del segundo, cuesta 1 token. Nombre y escudo llevan
+# cada uno su propio "cambio gratis" independiente.
+func cambiar_nombre_club(nuevo_nombre: String) -> bool:
+	nuevo_nombre = nuevo_nombre.strip_edges()
+	if nuevo_nombre == "":
+		return false
 
-func coste_tienda() -> int:
-	return tienda_nivel * COSTE_BASE_TIENDA
+	if not nombre_cambiado_gratis:
+		nombre_cambiado_gratis = true
+	else:
+		if tokens < COSTE_TOKEN_CAMBIO_NOMBRE:
+			return false
+		tokens -= COSTE_TOKEN_CAMBIO_NOMBRE
+		emit_signal("tokens_actualizados", tokens)
+
+	club_nombre = nuevo_nombre
+	emit_signal("club_nombre_actualizado", club_nombre)
+	guardar()
+	return true
+
+
+func cambiar_escudo_club(indice: int) -> bool:
+	if indice < 0 or indice >= NUM_ESCUDOS_DISPONIBLES:
+		return false
+
+	if not escudo_cambiado_gratis:
+		escudo_cambiado_gratis = true
+	else:
+		if tokens < COSTE_TOKEN_CAMBIO_ESCUDO:
+			return false
+		tokens -= COSTE_TOKEN_CAMBIO_ESCUDO
+		emit_signal("tokens_actualizados", tokens)
+
+	club_escudo_indice = indice
+	emit_signal("club_escudo_actualizado", club_escudo_indice)
+	guardar()
+	return true
+
+
+# Devuelve la ruta del escudo actualmente elegido, o "" si el jugador
+# todavía no ha elegido ninguno.
+func ruta_escudo_actual() -> String:
+	if club_escudo_indice < 0:
+		return ""
+	return ruta_escudo(club_escudo_indice)
+
+
+# Devuelve la ruta de un escudo concreto por índice (0 a 19), sin mirar
+# si es el elegido o no. Lo usa el selector para pintar la galería.
+func ruta_escudo(indice: int) -> String:
+	return "res://assets/images/escudos/escudo_%02d.png" % (indice + 1)
+
+
+# ─────────────────────────────────────────
+#  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
+# ─────────────────────────────────────────
+func cambiar_nombre_estadio(nuevo_nombre: String) -> bool:
+	nuevo_nombre = nuevo_nombre.strip_edges()
+	if nuevo_nombre == "":
+		return false
+
+	if not estadio_nombre_cambiado_gratis:
+		estadio_nombre_cambiado_gratis = true
+	else:
+		if not gastar_fichas(COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO):
+			return false
+
+	estadio_nombre = nuevo_nombre
+	emit_signal("estadio_nombre_actualizado", estadio_nombre)
+	guardar()
+	return true
+
+
+func cambiar_bandera_estadio(indice: int) -> bool:
+	if indice < 0 or indice >= NUM_BANDERAS_DISPONIBLES:
+		return false
+
+	if not estadio_bandera_cambiada_gratis:
+		estadio_bandera_cambiada_gratis = true
+	else:
+		if not gastar_fichas(COSTE_FICHAS_CAMBIO_BANDERA):
+			return false
+
+	estadio_bandera_indice = indice
+	emit_signal("estadio_bandera_actualizada", estadio_bandera_indice)
+	guardar()
+	return true
+
+
+func cambiar_cesped_estadio(indice: int) -> bool:
+	if indice < 0 or indice >= CONFIG_CESPED.size():
+		return false
+	if indice == estadio_cesped_indice:
+		return false  # ya está puesto este, no cobramos por "cambiar" a lo mismo
+
+	if not estadio_cesped_cambiado_gratis:
+		estadio_cesped_cambiado_gratis = true
+	else:
+		if not gastar_fichas(COSTE_FICHAS_CAMBIO_CESPED):
+			return false
+
+	estadio_cesped_indice = indice
+	emit_signal("estadio_cesped_actualizado", estadio_cesped_indice)
+	guardar()
+	return true
+
+
+# Devuelve la ruta de la bandera actualmente elegida, o "" si el jugador
+# todavía no ha elegido ninguna.
+func ruta_bandera_actual() -> String:
+	if estadio_bandera_indice < 0:
+		return ""
+	return ruta_bandera(estadio_bandera_indice)
+
+
+# Devuelve la ruta de una bandera concreta por índice, sin mirar si es
+# la elegida o no. Lo usa el selector para pintar la galería.
+func ruta_bandera(indice: int) -> String:
+	return "res://assets/images/banderas/bandera_%02d.png" % (indice + 1)
+
+
+# Coste del PRÓXIMO cambio de cada propiedad (0.0 si todavía es gratis).
+# Lo usa la UI para mostrar "Gratis" o el precio real sin duplicar la
+# lógica de "cambiado_gratis" en ClubTab.
+func coste_proximo_cambio_nombre_estadio() -> float:
+	return 0.0 if not estadio_nombre_cambiado_gratis else COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO
+
+func coste_proximo_cambio_bandera() -> float:
+	return 0.0 if not estadio_bandera_cambiada_gratis else COSTE_FICHAS_CAMBIO_BANDERA
+
+func coste_proximo_cambio_cesped() -> float:
+	return 0.0 if not estadio_cesped_cambiado_gratis else COSTE_FICHAS_CAMBIO_CESPED
+
+
+# ─────────────────────────────────────────
+#  LOGIN DIARIO
+# ─────────────────────────────────────────
+# Se llama una vez al arrancar el juego. Si es el primer login del día,
+# actualiza la racha (sube si ayer también entró, se resetea a 1 si no).
+func registrar_login_diario() -> void:
+	var hoy: String = _obtener_fecha_hoy()
+	if fecha_ultimo_login == hoy:
+		return  # ya se ha contado hoy, no hacer nada más
+
+	if fecha_ultimo_login == _obtener_fecha_ayer():
+		racha_login_actual += 1
+	else:
+		racha_login_actual = 1
+
+	fecha_ultimo_login = hoy
+	racha_login_maxima  = max(racha_login_maxima, racha_login_actual)
+	emit_signal("racha_login_actualizada", racha_login_actual, racha_login_maxima)
+	_comprobar_logros_login()
+	guardar()
+
+
+func _obtener_fecha_ayer() -> String:
+	var ahora: float = Time.get_unix_time_from_system()
+	var dt = Time.get_datetime_dict_from_unix_time(int(ahora - 86400.0))
+	return "%04d-%02d-%02d" % [dt.year, dt.month, dt.day]
+
+
+# ─────────────────────────────────────────
+#  ESTADIO — costes y mejoras
+# ─────────────────────────────────────────
+func _coste_exponencial(base: int, nivel: int) -> int:
+	if nivel <= NIVEL_TRAMO_COSTE:
+		return int(base * pow(MULTIPLICADOR_COSTE_TRAMO1, nivel - 1))
+	var coste_fin_tramo1: float = base * pow(MULTIPLICADOR_COSTE_TRAMO1, NIVEL_TRAMO_COSTE - 1)
+	var niveles_en_tramo2: int  = nivel - NIVEL_TRAMO_COSTE
+	return int(coste_fin_tramo1 * pow(MULTIPLICADOR_COSTE_TRAMO2, niveles_en_tramo2))
+
+func esta_nivel_maximo(nivel: int) -> bool:
+	return nivel >= NIVEL_MAXIMO_EDIFICIO
+
+func formatear_numero(valor: float) -> String:
+	var abs_valor: float = abs(valor)
+	if abs_valor >= 1_000_000_000_000.0:
+		return "%.2fT" % (valor / 1_000_000_000_000.0)
+	elif abs_valor >= 1_000_000_000.0:
+		return "%.2fB" % (valor / 1_000_000_000.0)
+	elif abs_valor >= 1_000_000.0:
+		return "%.2fM" % (valor / 1_000_000.0)
+	elif abs_valor >= 1_000.0:
+		return "%.2fK" % (valor / 1_000.0)
+	else:
+		return "%d" % int(valor)
+
+func _calcular_tokens_hito(base: int, multiplicador: float, nivel: int) -> int:
+	var tier: int = (nivel / INTERVALO_HITO_TOKENS) - 1
+	return int(round(base * pow(multiplicador, tier)))
+
+func _comprobar_hito_tokens(nivel: int, base: int, multiplicador: float, nombre_edificio: String) -> void:
+	if nivel % INTERVALO_HITO_TOKENS != 0:
+		return
+	var tokens_ganados: int = _calcular_tokens_hito(base, multiplicador, nivel)
+	tokens += tokens_ganados
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("hito_edificio_alcanzado", nombre_edificio, nivel, tokens_ganados)
+
+func coste_gradas() -> int:      return _coste_exponencial(COSTE_BASE_GRADAS,      gradas_nivel)
+func coste_tienda() -> int:      return _coste_exponencial(COSTE_BASE_TIENDA,      tienda_nivel)
+func coste_cafeteria() -> int:   return _coste_exponencial(COSTE_BASE_CAFETERIA,   cafeteria_nivel)
+func coste_sala_prensa() -> int: return _coste_exponencial(COSTE_BASE_SALA_PRENSA, sala_prensa_nivel)
+func coste_palco_vip() -> int:   return _coste_exponencial(COSTE_BASE_PALCO_VIP,   palco_vip_nivel)
+func coste_academia() -> int:    return _coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel)
 
 func mejorar_gradas() -> bool:
+	if esta_nivel_maximo(gradas_nivel):
+		return false
 	if gastar_fichas(coste_gradas()):
 		gradas_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Gradas", gradas_nivel)
+		_comprobar_logros_estadio()
 		return true
 	return false
 
 func mejorar_tienda() -> bool:
+	if esta_nivel_maximo(tienda_nivel):
+		return false
 	if gastar_fichas(coste_tienda()):
 		tienda_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Tienda", tienda_nivel)
+		_comprobar_logros_estadio()
+		return true
+	return false
+
+func mejorar_cafeteria() -> bool:
+	if esta_nivel_maximo(cafeteria_nivel):
+		return false
+	if gastar_fichas(coste_cafeteria()):
+		cafeteria_nivel += 1
+		recalcular_produccion()
+		emit_signal("estadio_mejorado", "Cafetería", cafeteria_nivel)
+		_comprobar_logros_estadio()
+		return true
+	return false
+
+func mejorar_sala_prensa() -> bool:
+	if esta_nivel_maximo(sala_prensa_nivel):
+		return false
+	if gastar_fichas(coste_sala_prensa()):
+		sala_prensa_nivel += 1
+		recalcular_produccion()
+		emit_signal("estadio_mejorado", "Sala de Prensa", sala_prensa_nivel)
+		_comprobar_logros_estadio()
+		return true
+	return false
+
+func desbloquear_palco_vip() -> bool:
+	if palco_vip_desbloqueado or tokens < COSTE_TOKEN_PALCO_VIP:
+		return false
+	tokens -= COSTE_TOKEN_PALCO_VIP
+	palco_vip_desbloqueado = true
+	recalcular_produccion()
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
+	return true
+
+func mejorar_palco_vip() -> bool:
+	if not palco_vip_desbloqueado:
+		return false
+	if esta_nivel_maximo(palco_vip_nivel):
+		return false
+	if gastar_fichas(coste_palco_vip()):
+		palco_vip_nivel += 1
+		recalcular_produccion()
+		emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
+		_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "Palco VIP")
+		_comprobar_logros_estadio()
+		return true
+	return false
+
+func desbloquear_academia() -> bool:
+	if academia_desbloqueada or tokens < COSTE_TOKEN_ACADEMIA:
+		return false
+	tokens -= COSTE_TOKEN_ACADEMIA
+	academia_desbloqueada = true
+	recalcular_produccion()
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("estadio_mejorado", "Academia", academia_nivel)
+	return true
+
+func mejorar_academia() -> bool:
+	if not academia_desbloqueada:
+		return false
+	if esta_nivel_maximo(academia_nivel):
+		return false
+	if gastar_fichas(coste_academia()):
+		academia_nivel += 1
+		recalcular_produccion()
+		emit_signal("estadio_mejorado", "Academia", academia_nivel)
+		_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "Academia")
+		_comprobar_logros_estadio()
 		return true
 	return false
 
 
 # ─────────────────────────────────────────
-#  MERCADO DE JUGADORES (NUEVO)
+#  DIVISIONES
 # ─────────────────────────────────────────
+func get_nombre_division() -> String:
+	var div_num: int = 5 - ((nivel_division - 1) / 3)
+	var sub_idx: int = (nivel_division - 1) % 3
+	var sub_nombres  = ["III", "II", "I"]
+	return "División %d·%s" % [div_num, sub_nombres[sub_idx]]
 
-# Comprueba si han pasado 8h y rota el mercado si toca
+# Recompensa de fichas por partido, según la división actual (ver
+# CONFIG_RECOMPENSAS_PARTIDO más arriba). clamp() evita salirse del
+# array mientras el juego no tenga las 21 divisiones del Bloque 5.
+func _obtener_recompensa_partido(resultado: String) -> float:
+	var indice: int = clamp(nivel_division - 1, 0, CONFIG_RECOMPENSAS_PARTIDO.size() - 1)
+	var tabla: Dictionary = CONFIG_RECOMPENSAS_PARTIDO[indice]
+	match resultado:
+		"victoria": return tabla["victoria"]
+		"empate":   return tabla["empate"]
+		_:          return tabla["derrota"]
+
+func _generar_rivales() -> void:
+	var config      = CONFIG_DIVISIONES[nivel_division - 1]
+	var num_rivales = config["equipos"] - 1
+	var ovr_min     = config["ovr_min"]
+	var ovr_max     = config["ovr_max"]
+
+	var nombres: Array = POOL_NOMBRES_CLUBES.duplicate()
+	nombres.shuffle()
+
+	rivales.clear()
+	for i in num_rivales:
+		rivales.append({
+			"nombre":  nombres[i],
+			"overall": randi_range(ovr_min, ovr_max),
+			"puntos":  0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0
+		})
+
+func _calcular_fin_temporada() -> void:
+	var clasificacion = get_clasificacion()
+	var posicion: int = 1
+	for i in clasificacion.size():
+		if clasificacion[i].get("es_jugador", false):
+			posicion = i + 1
+			break
+
+	var total: int           = clasificacion.size()
+	var fichas_bonus: float  = 0.0
+	var tokens_ganados: int  = 0
+	var resultado_temporada: String = "permanencia"
+
+	if posicion == 1 and nivel_division < 15:
+		resultado_temporada        = "campeon"
+		nivel_division             += 1
+		fichas_bonus               = 150.0 * pow(1.6, nivel_division - 1)
+		añadir_fichas(fichas_bonus)
+		tokens_ganados             += 1
+		tokens                     += tokens_ganados
+		emit_signal("tokens_actualizados", tokens)
+		ascensos_totales           += 1
+		trofeos                    += 1
+		mejor_division_alcanzada    = max(mejor_division_alcanzada, nivel_division)
+		_comprobar_logros_ascensos()
+		_comprobar_logros_trofeos()
+	elif posicion == 1 and nivel_division == 15:
+		resultado_temporada = "campeon_tope"
+		trofeos             += 1
+		_comprobar_logros_trofeos()
+	elif posicion == total and nivel_division > 1:
+		resultado_temporada  = "descenso"
+		nivel_division       -= 1
+		descensos_totales    += 1
+
+	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
+
+func nueva_temporada() -> void:
+	jornada_actual     = 0
+	puntos             = 0
+	partidos_ganados   = 0
+	partidos_empatados = 0
+	partidos_perdidos  = 0
+	goles_favor        = 0
+	goles_contra       = 0
+	temporada          += 1
+	racha_actual       = 0
+	_generar_rivales()
+	guardar()
+
+
+# ─────────────────────────────────────────
+#  MERCADO NORMAL
+# ─────────────────────────────────────────
 func _verificar_rotacion_mercado() -> void:
-	var ahora: float = Time.get_unix_time_from_system()
-	var tiempo_transcurrido: float = ahora - tiempo_ultima_rotacion
-	# Primera vez que se abre el juego, o han pasado 8h
-	if tiempo_ultima_rotacion == 0.0 or tiempo_transcurrido >= ROTACION_MERCADO_SEGUNDOS:
+	var ahora:        float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion
+	if tiempo_ultima_rotacion == 0.0 or transcurrido >= ROTACION_MERCADO_SEGUNDOS:
 		generar_mercado()
 
-# Genera 3 jugadores aleatorios escalados al overall actual del equipo
+# Fichas medias que se ganan en una temporada completa jugando en la
+# división indicada: partidos de esa división × ficha media por partido
+# (promedio de victoria/empate/derrota, ya que no sabemos de antemano
+# qué resultado va a salir en cada partido concreto).
+func _fichas_por_temporada_division(nivel_div: int) -> float:
+	var indice_recompensa: int = clamp(nivel_div - 1, 0, CONFIG_RECOMPENSAS_PARTIDO.size() - 1)
+	var tabla: Dictionary = CONFIG_RECOMPENSAS_PARTIDO[indice_recompensa]
+	var ficha_media_partido: float = (tabla["victoria"] + tabla["empate"] + tabla["derrota"]) / 3.0
+
+	var indice_division: int = clamp(nivel_div - 1, 0, CONFIG_DIVISIONES.size() - 1)
+	var partidos_temporada: int = CONFIG_DIVISIONES[indice_division]["equipos"] - 1
+
+	return ficha_media_partido * partidos_temporada
+
+# Precio del Mercado Normal, anclado a lo que realmente se gana jugando
+# en tu división actual, en vez de un precio fijo desconectado del resto
+# de la economía. El multiplicador tiene un suelo de 0.3 para que un
+# jugador algo peor que tu overall actual no salga gratis ni a precio
+# negativo — sigue costando algo, solo que menos.
+func _calcular_precio_mercado_normal(overall_jugador: int) -> int:
+	var fichas_temporada: float = _fichas_por_temporada_division(nivel_division)
+	var coste_base: float       = fichas_temporada * 3.0
+
+	var diferencia: int      = overall_jugador - overall_equipo
+	var multiplicador: float = 1.0 + diferencia * 0.15
+	multiplicador = max(multiplicador, 0.3)
+
+	return max(10, int(round(coste_base * multiplicador)))
+
 func generar_mercado() -> void:
 	mercado_jugadores.clear()
 	for i in JUGADORES_EN_MERCADO:
 		var overall_jugador: int = randi_range(
-			max(30, overall_equipo - 2),   # mínimo ligeramente peor que tú
-			overall_equipo + 10            # máximo bastante mejor que tú
+			max(30, overall_equipo - 2),
+			overall_equipo + 3
 		)
-		# Precio escala con cuánto mejora al equipo: igual = barato, mejor = caro
-		var diferencia: int = max(0, overall_jugador - overall_equipo)
-		var precio: int = 50 + diferencia * 25
-
+		var precio: int = _calcular_precio_mercado_normal(overall_jugador)
 		mercado_jugadores.append({
-			"nombre": NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"nombre":  NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
 			"overall": overall_jugador,
-			"precio": precio
+			"precio":  precio
 		})
-
 	tiempo_ultima_rotacion = Time.get_unix_time_from_system()
 	emit_signal("mercado_actualizado")
 
-# Ficha al jugador en el índice dado. Devuelve true si se pudo pagar
 func fichar_jugador(indice: int) -> bool:
 	if indice >= mercado_jugadores.size():
 		return false
-
 	var jugador = mercado_jugadores[indice]
 	if not gastar_fichas(jugador["precio"]):
 		return false
-
-	# El overall del equipo sube según la diferencia con el jugador fichado
-	# Mínimo +1 siempre, más si el jugador es mucho mejor
-	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 3.0))
-	overall_equipo = min(99, overall_equipo + mejora)
-
+	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 5.0))
+	overall_equipo  = min(99, overall_equipo + mejora)
 	mercado_jugadores.remove_at(indice)
+	jugadores_fichados_total += 1
+	_comprobar_logros_fichajes()
 	emit_signal("mercado_actualizado")
 	emit_signal("overall_actualizado", overall_equipo)
 	return true
 
-# Segundos que quedan para la próxima rotación (para mostrarlo en la UI)
 func segundos_para_rotacion() -> int:
-	var ahora: float = Time.get_unix_time_from_system()
+	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion
 	return max(0, int(ROTACION_MERCADO_SEGUNDOS - transcurrido))
+
+
+func _calcular_coste_rotacion(segundos_restantes: int, duracion_total: int) -> int:
+	if duracion_total <= 0:
+		return COSTE_ROTACION_TRAMO_4
+	var porcentaje: float = float(segundos_restantes) / float(duracion_total)
+	if porcentaje > 0.75:
+		return COSTE_ROTACION_TRAMO_1
+	elif porcentaje > 0.5:
+		return COSTE_ROTACION_TRAMO_2
+	elif porcentaje > 0.25:
+		return COSTE_ROTACION_TRAMO_3
+	else:
+		return COSTE_ROTACION_TRAMO_4
+
+func coste_rotacion_mercado() -> int:
+	return _calcular_coste_rotacion(segundos_para_rotacion(), ROTACION_MERCADO_SEGUNDOS)
+
+func coste_rotacion_mercado_premium() -> int:
+	return _calcular_coste_rotacion(segundos_para_rotacion_premium(), ROTACION_MERCADO_PREMIUM_SEGUNDOS)
+
+func forzar_rotacion_mercado() -> bool:
+	var coste: int = coste_rotacion_mercado()
+	if tokens < coste:
+		return false
+	tokens -= coste
+	emit_signal("tokens_actualizados", tokens)
+	generar_mercado()
+	return true
+
+func forzar_rotacion_mercado_premium() -> bool:
+	var coste: int = coste_rotacion_mercado_premium()
+	if tokens < coste:
+		return false
+	tokens -= coste
+	emit_signal("tokens_actualizados", tokens)
+	generar_mercado_premium()
+	return true
+
+
+# ─────────────────────────────────────────
+#  MERCADO PREMIUM
+# ─────────────────────────────────────────
+# Tokens por umbral del overall de TU EQUIPO (no del jugador fichado).
+# El jugador que sale en el mercado siempre está +10 a +20 por encima de
+# overall_equipo, así que si el umbral mirase el overall del jugador, la
+# suerte del sorteo podía dispararte a "caro" desde el primer día. Usando
+# tu propio progreso, el precio solo escala cuando de verdad avanzas.
+func _calcular_tokens_premium(overall_equipo_actual: int) -> int:
+	if overall_equipo_actual < 65:
+		return 1
+	elif overall_equipo_actual < 95:
+		return 2
+	else:
+		return 3
+
+# Precio en fichas: exponencial según el overall del jugador (crece con
+# el rango 45-120 del Bloque 4.75) más un extra cuadrático según la
+# mejora concreta que aporta. Constantes tunables para balance.
+func _calcular_precio_fichas_premium(overall_jugador: int, mejora: int) -> int:
+	var base_exponencial: float = 250.0 * pow(1.05, overall_jugador - 45)
+	var extra_por_mejora: float = mejora * mejora * 25.0
+	return int(round(base_exponencial + extra_por_mejora))
+
+func _verificar_rotacion_mercado_premium() -> void:
+	var ahora:        float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
+	if tiempo_ultima_rotacion_premium == 0.0 or transcurrido >= ROTACION_MERCADO_PREMIUM_SEGUNDOS:
+		generar_mercado_premium()
+
+func generar_mercado_premium() -> void:
+	mercado_premium.clear()
+	for i in JUGADORES_EN_MERCADO_PREMIUM:
+		var diferencia_objetivo: int = randi_range(10, 20)
+		var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, OVERALL_MAXIMO_FUTURO)
+		var diferencia: int          = overall_jugador - overall_equipo
+
+		if diferencia < 1:
+			diferencia       = 1
+			overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_equipo + diferencia)
+
+		var mejora: int         = max(2, int(diferencia / 3.0))
+		var precio_tokens: int  = _calcular_tokens_premium(overall_equipo)
+		var precio_fichas: int  = _calcular_precio_fichas_premium(overall_jugador, mejora)
+
+		mercado_premium.append({
+			"nombre":        NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"overall":       overall_jugador,
+			"mejora":        mejora,
+			"precio_tokens": precio_tokens,
+			"precio_fichas": precio_fichas,
+		})
+	tiempo_ultima_rotacion_premium = Time.get_unix_time_from_system()
+	emit_signal("mercado_premium_actualizado")
+
+func fichar_jugador_premium(indice: int) -> bool:
+	if indice >= mercado_premium.size():
+		return false
+	var jugador = mercado_premium[indice]
+	if tokens < jugador["precio_tokens"] or fichas < jugador["precio_fichas"]:
+		return false
+
+	tokens -= jugador["precio_tokens"]
+	emit_signal("tokens_actualizados", tokens)
+
+	if not gastar_fichas(jugador["precio_fichas"]):
+		# No debería ocurrir nunca (ya comprobado arriba), pero por
+		# seguridad devolvemos los tokens si algo falla al gastar fichas.
+		tokens += jugador["precio_tokens"]
+		emit_signal("tokens_actualizados", tokens)
+		return false
+
+	overall_equipo = min(99, overall_equipo + jugador["mejora"])
+	mercado_premium.remove_at(indice)
+	jugadores_fichados_total += 1
+	_comprobar_logros_fichajes()
+	emit_signal("mercado_premium_actualizado")
+	emit_signal("overall_actualizado", overall_equipo)
+	return true
+
+func segundos_para_rotacion_premium() -> int:
+	var ahora:        float = Time.get_unix_time_from_system()
+	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
+	return max(0, int(ROTACION_MERCADO_PREMIUM_SEGUNDOS - transcurrido))
+
+
+# ─────────────────────────────────────────
+#  VÍDEOS RECOMPENSADOS — lógica (Bloque 3)
+# ─────────────────────────────────────────
+
+# Devuelve la fecha de hoy como texto "AAAA-MM-DD", para comparar días.
+func _obtener_fecha_hoy() -> String:
+	var dt = Time.get_datetime_dict_from_system()
+	return "%04d-%02d-%02d" % [dt.year, dt.month, dt.day]
+
+# Si ha cambiado el día desde el último vídeo, resetea el contador diario.
+# Se llama SIEMPRE antes de comprobar si se puede ver un vídeo.
+func _verificar_reset_diario_videos() -> void:
+	var hoy: String = _obtener_fecha_hoy()
+	if fecha_ultimo_video_dia != hoy:
+		fecha_ultimo_video_dia = hoy
+		videos_vistos_hoy      = 0
+
+# Esto es lo que consulta la UI para saber si el botón "Ver vídeo" debe
+# estar activo o desactivado (cooldown Y máximo diario).
+func puede_ver_video() -> bool:
+	_verificar_reset_diario_videos()
+	if videos_vistos_hoy >= VIDEOS_MAXIMOS_DIA:
+		return false
+	var ahora: float = Time.get_unix_time_from_system()
+	if ahora - ultimo_video_timestamp < VIDEO_COOLDOWN_SEGUNDOS:
+		return false
+	return true
+
+# Para mostrar una cuenta atrás tipo "disponible en 03:24".
+func segundos_para_siguiente_video() -> int:
+	var ahora: float = Time.get_unix_time_from_system()
+	return max(0, int(VIDEO_COOLDOWN_SEGUNDOS - (ahora - ultimo_video_timestamp)))
+
+# Para mostrar "12/25 vídeos hoy".
+func videos_restantes_hoy() -> int:
+	_verificar_reset_diario_videos()
+	return max(0, VIDEOS_MAXIMOS_DIA - videos_vistos_hoy)
+
+# Esta es la función que llamarás cuando el vídeo termine de reproducirse.
+# En Fase 5 la conectarás al callback "on_reward_earned" de AdMob.
+# Por ahora, mientras no hay AdMob integrado, el botón la llama
+# directamente y simula que el vídeo se ha visto entero.
+# NOTA: esto da la recompensa POR VER el vídeo (los minutos de
+# producción). Los HITOS de "vídeos vistos en total" son otra cosa y
+# ahora hay que reclamarlos aparte en la sección de Logros.
+func ver_video_recompensado() -> Dictionary:
+	if not puede_ver_video():
+		return {"exito": false}
+
+	var fichas_ganadas: float = fichas_por_segundo * VIDEO_RECOMPENSA_MINUTOS * 60.0
+	añadir_fichas(fichas_ganadas)
+
+	ultimo_video_timestamp = Time.get_unix_time_from_system()
+	videos_vistos_hoy      += 1
+	videos_vistos_total    += 1
+
+	emit_signal("video_visto", fichas_ganadas)
+	_comprobar_logros_videos()
+
+	return {"exito": true, "fichas_ganadas": fichas_ganadas}
+
+
+# ─────────────────────────────────────────
+#  LOGROS (Bloque 4) — lógica genérica
+# ─────────────────────────────────────────
+# Aplica el premio de un hito ya reclamado: añade fichas (fijas o
+# escaladas a horas de producción actual) y tokens. Devuelve las fichas
+# ganadas, por si la UI quiere mostrarlas en un popup.
+func _procesar_hito(hito: Dictionary) -> float:
+	var fichas_ganadas: float = 0.0
+	if hito.get("fichas", 0.0) > 0.0:
+		fichas_ganadas = hito["fichas"]
+		añadir_fichas(fichas_ganadas)
+	elif hito.get("horas", 0.0) > 0.0:
+		fichas_ganadas = fichas_por_segundo * hito["horas"] * 3600.0
+		añadir_fichas(fichas_ganadas)
+	if hito.get("tokens", 0) > 0:
+		tokens += hito["tokens"]
+		emit_signal("tokens_actualizados", tokens)
+	return fichas_ganadas
+
+# Recorre una tabla de hitos y marca como "disponibles" (listos para
+# reclamar) los que se acaban de alcanzar. NO da ningún premio todavía:
+# eso solo pasa cuando el jugador pulsa "Reclamar" (ver reclamar_logro).
+func _comprobar_hitos(categoria: String, cantidad_actual: int, hitos: Array, disponibles: Array, reclamados: Array) -> void:
+	for i in hitos.size():
+		if reclamados[i] or disponibles[i]:
+			continue
+		if cantidad_actual >= hitos[i]["cantidad"]:
+			disponibles[i] = true
+			emit_signal("logro_disponible", categoria, i, hitos[i]["cantidad"])
+
+func _comprobar_logros_ascensos() -> void:
+	_comprobar_hitos("ascensos", ascensos_totales, HITOS_ASCENSOS, hitos_ascensos_disponibles, hitos_ascensos_reclamados)
+
+func _comprobar_logros_trofeos() -> void:
+	_comprobar_hitos("trofeos", trofeos, HITOS_TROFEOS, hitos_trofeos_disponibles, hitos_trofeos_reclamados)
+
+func _comprobar_logros_fichajes() -> void:
+	_comprobar_hitos("fichajes", jugadores_fichados_total, HITOS_FICHAJES, hitos_fichajes_disponibles, hitos_fichajes_reclamados)
+
+func _comprobar_logros_partidos() -> void:
+	_comprobar_hitos("partidos", partidos_totales, HITOS_PARTIDOS, hitos_partidos_disponibles, hitos_partidos_reclamados)
+
+func _comprobar_logros_racha() -> void:
+	# Usamos racha_maxima (no racha_actual): un logro de racha no debe
+	# perderse solo porque luego el jugador encadene una derrota.
+	_comprobar_hitos("racha", racha_maxima, HITOS_RACHA_VICTORIAS, hitos_racha_disponibles, hitos_racha_reclamados)
+
+func _comprobar_logros_login() -> void:
+	# Igual que con la racha de victorias: usamos la MEJOR racha de login
+	# conseguida, no la actual, para no perder progreso si se rompe la racha.
+	_comprobar_hitos("login", racha_login_maxima, HITOS_LOGIN, hitos_login_disponibles, hitos_login_reclamados)
+
+func _comprobar_logros_estadio() -> void:
+	var niveles: Array = [gradas_nivel, tienda_nivel, cafeteria_nivel, sala_prensa_nivel, palco_vip_nivel, academia_nivel]
+	var nivel_max: int  = niveles.max()
+	_comprobar_hitos("estadio", nivel_max, HITOS_ESTADIO, hitos_estadio_disponibles, hitos_estadio_reclamados)
+
+func _comprobar_logros_videos() -> void:
+	_comprobar_hitos("videos", videos_vistos_total, HITOS_VIDEOS, hitos_video_disponibles, hitos_video_reclamados)
+
+# Devuelve las 3 listas (tabla de hitos, disponibles, reclamados) de una
+# categoría a partir de su nombre. Lo usan reclamar_logro() y la UI para
+# no tener que repetir un switch gigante en cada sitio.
+func _obtener_tablas_categoria(categoria: String) -> Dictionary:
+	match categoria:
+		"ascensos":
+			return {"hitos": HITOS_ASCENSOS, "disponibles": hitos_ascensos_disponibles, "reclamados": hitos_ascensos_reclamados}
+		"trofeos":
+			return {"hitos": HITOS_TROFEOS, "disponibles": hitos_trofeos_disponibles, "reclamados": hitos_trofeos_reclamados}
+		"fichajes":
+			return {"hitos": HITOS_FICHAJES, "disponibles": hitos_fichajes_disponibles, "reclamados": hitos_fichajes_reclamados}
+		"partidos":
+			return {"hitos": HITOS_PARTIDOS, "disponibles": hitos_partidos_disponibles, "reclamados": hitos_partidos_reclamados}
+		"racha":
+			return {"hitos": HITOS_RACHA_VICTORIAS, "disponibles": hitos_racha_disponibles, "reclamados": hitos_racha_reclamados}
+		"login":
+			return {"hitos": HITOS_LOGIN, "disponibles": hitos_login_disponibles, "reclamados": hitos_login_reclamados}
+		"estadio":
+			return {"hitos": HITOS_ESTADIO, "disponibles": hitos_estadio_disponibles, "reclamados": hitos_estadio_reclamados}
+		"videos":
+			return {"hitos": HITOS_VIDEOS, "disponibles": hitos_video_disponibles, "reclamados": hitos_video_reclamados}
+		_:
+			return {}
+
+# Esto es lo que llama el botón "¡Reclamar! 🎁" de la UI. Comprueba que el
+# hito esté disponible y no reclamado todavía, paga el premio y marca el
+# hito como reclamado. Devuelve false si algo no cuadra (por seguridad,
+# aunque la UI no debería dejar pulsar el botón si no toca).
+func reclamar_logro(categoria: String, indice: int) -> bool:
+	var tablas: Dictionary = _obtener_tablas_categoria(categoria)
+	if tablas.is_empty():
+		return false
+
+	var hitos: Array       = tablas["hitos"]
+	var disponibles: Array = tablas["disponibles"]
+	var reclamados: Array  = tablas["reclamados"]
+
+	if indice < 0 or indice >= hitos.size():
+		return false
+	if not disponibles[indice] or reclamados[indice]:
+		return false
+
+	disponibles[indice] = false
+	reclamados[indice]  = true
+	var fichas_ganadas: float = _procesar_hito(hitos[indice])
+	emit_signal("logro_alcanzado", categoria, hitos[indice]["cantidad"], fichas_ganadas, hitos[indice].get("tokens", 0))
+	guardar()
+	return true
+
+# Cuenta cuántos logros están esperando a que el jugador los reclame, en
+# TODAS las categorías. Lo usa el banner de aviso en Club.
+func contar_logros_disponibles() -> int:
+	var total: int = 0
+	total += hitos_ascensos_disponibles.count(true)
+	total += hitos_trofeos_disponibles.count(true)
+	total += hitos_fichajes_disponibles.count(true)
+	total += hitos_partidos_disponibles.count(true)
+	total += hitos_racha_disponibles.count(true)
+	total += hitos_login_disponibles.count(true)
+	total += hitos_estadio_disponibles.count(true)
+	total += hitos_video_disponibles.count(true)
+	return total
 
 
 # ─────────────────────────────────────────
@@ -237,12 +1247,10 @@ func simular_partido() -> Dictionary:
 	if jornada_actual >= rivales.size():
 		return {"error": "temporada_terminada"}
 
-	var rival = rivales[jornada_actual]
-
-	var diferencia = overall_equipo - rival["overall"]
+	var rival         = rivales[jornada_actual]
+	var diferencia    = overall_equipo - rival["overall"]
 	var prob_victoria = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
-
-	var tirada = randf()
+	var tirada        = randf()
 	var resultado_texto: String
 	var goles_local: int
 	var goles_visitante: int
@@ -254,6 +1262,9 @@ func simular_partido() -> Dictionary:
 		partidos_ganados += 1
 		resultado_texto  = "victoria"
 		rival["pp"]      += 1
+		racha_actual     += 1
+		racha_maxima      = max(racha_maxima, racha_actual)
+		_comprobar_logros_racha()
 	elif tirada < prob_victoria + 0.2:
 		goles_local        = randi_range(0, 3)
 		goles_visitante    = goles_local
@@ -262,6 +1273,7 @@ func simular_partido() -> Dictionary:
 		resultado_texto    = "empate"
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
+		racha_actual        = 0
 	else:
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
@@ -269,31 +1281,32 @@ func simular_partido() -> Dictionary:
 		resultado_texto   = "derrota"
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
+		racha_actual       = 0
 
 	rival["gf"] += goles_visitante
 	rival["gc"] += goles_local
 	goles_favor  += goles_local
 	goles_contra += goles_visitante
+	partidos_totales += 1
+	_comprobar_logros_partidos()
 
 	simular_jornada_rivales(jornada_actual)
 	jornada_actual += 1
 
-	var recompensa = 10
-	if resultado_texto == "victoria":
-		recompensa = 30
-	elif resultado_texto == "empate":
-		recompensa = 15
+	if jornada_actual >= rivales.size():
+		_calcular_fin_temporada()
+
+	var recompensa: float = _obtener_recompensa_partido(resultado_texto)
 	añadir_fichas(recompensa)
 
 	var resultado = {
-		"rival": rival["nombre"],
-		"goles_local": goles_local,
+		"rival":           rival["nombre"],
+		"goles_local":     goles_local,
 		"goles_visitante": goles_visitante,
-		"resultado": resultado_texto,
-		"recompensa": recompensa,
-		"jornada": jornada_actual
+		"resultado":       resultado_texto,
+		"recompensa":      recompensa,
+		"jornada":         jornada_actual
 	}
-
 	emit_signal("partido_jugado", resultado)
 	return resultado
 
@@ -311,7 +1324,6 @@ func simular_jornada_rivales(indice_rival_jugador: int) -> void:
 func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 	var local     = rivales[idx_local]
 	var visitante = rivales[idx_visitante]
-
 	var dif           = local["overall"] - visitante["overall"]
 	var prob_victoria = clamp(0.45 + dif * 0.01, 0.1, 0.9)
 	var tirada        = randf()
@@ -321,49 +1333,35 @@ func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 	if tirada < prob_victoria:
 		goles_local     = randi_range(1, 4)
 		goles_visitante = randi_range(0, goles_local - 1)
-		local["puntos"] += 3
-		local["pg"]     += 1
-		visitante["pp"] += 1
+		local["puntos"] += 3; local["pg"] += 1; visitante["pp"] += 1
 	elif tirada < prob_victoria + 0.2:
-		goles_local         = randi_range(0, 3)
-		goles_visitante     = goles_local
-		local["puntos"]     += 1
-		visitante["puntos"] += 1
-		local["pe"]         += 1
-		visitante["pe"]     += 1
+		goles_local = randi_range(0, 3); goles_visitante = goles_local
+		local["puntos"] += 1; visitante["puntos"] += 1
+		local["pe"] += 1; visitante["pe"] += 1
 	else:
-		goles_visitante     = randi_range(1, 4)
-		goles_local         = randi_range(0, goles_visitante - 1)
-		visitante["puntos"] += 3
-		visitante["pg"]     += 1
-		local["pp"]         += 1
+		goles_visitante = randi_range(1, 4)
+		goles_local     = randi_range(0, goles_visitante - 1)
+		visitante["puntos"] += 3; visitante["pg"] += 1; local["pp"] += 1
 
-	local["gf"]     += goles_local
-	local["gc"]     += goles_visitante
-	visitante["gf"] += goles_visitante
-	visitante["gc"] += goles_local
+	local["gf"] += goles_local;         local["gc"] += goles_visitante
+	visitante["gf"] += goles_visitante; visitante["gc"] += goles_local
 
 
+# Devuelve la clasificación con tu club identificado por "es_jugador":
+# true, en vez de tener el texto "Tu Equipo" escrito a fuego. Así el
+# nombre puede cambiarse libremente sin romper ninguna comprobación.
 func get_clasificacion() -> Array:
 	var tabla = []
 	tabla.append({
-		"nombre": "⭐ Tu Equipo",
-		"puntos": puntos,
-		"pg": partidos_ganados,
-		"pe": partidos_empatados,
-		"pp": partidos_perdidos,
-		"gf": goles_favor,
-		"gc": goles_contra
+		"nombre": club_nombre, "es_jugador": true, "puntos": puntos,
+		"pg": partidos_ganados, "pe": partidos_empatados,
+		"pp": partidos_perdidos, "gf": goles_favor, "gc": goles_contra
 	})
 	for r in rivales:
 		tabla.append({
-			"nombre": r["nombre"],
-			"puntos": r["puntos"],
-			"pg": r["pg"],
-			"pe": r["pe"],
-			"pp": r["pp"],
-			"gf": r["gf"],
-			"gc": r["gc"]
+			"nombre": r["nombre"], "es_jugador": false, "puntos": r["puntos"],
+			"pg": r["pg"], "pe": r["pe"], "pp": r["pp"],
+			"gf": r["gf"], "gc": r["gc"]
 		})
 	tabla.sort_custom(func(a, b): return a["puntos"] > b["puntos"])
 	return tabla
@@ -376,24 +1374,66 @@ const RUTA_GUARDADO = "user://savegame.json"
 
 func guardar() -> void:
 	var datos = {
-		"fichas": fichas,
-		"tokens": tokens,
-		"gradas_nivel": gradas_nivel,
-		"tienda_nivel": tienda_nivel,
-		"overall_equipo": overall_equipo,
-		"division": division,
-		"temporada": temporada,
-		"jornada_actual": jornada_actual,
-		"puntos": puntos,
-		"partidos_ganados": partidos_ganados,
-		"partidos_empatados": partidos_empatados,
-		"partidos_perdidos": partidos_perdidos,
-		"goles_favor": goles_favor,
-		"goles_contra": goles_contra,
-		"rivales": rivales,
-		"mercado_jugadores": mercado_jugadores,           # NUEVO
-		"tiempo_ultima_rotacion": tiempo_ultima_rotacion, # NUEVO
-		"tiempo_cierre": Time.get_unix_time_from_system()
+		"fichas": fichas, "tokens": tokens,
+		"gradas_nivel": gradas_nivel, "tienda_nivel": tienda_nivel,
+		"cafeteria_nivel": cafeteria_nivel, "sala_prensa_nivel": sala_prensa_nivel,
+		"palco_vip_nivel": palco_vip_nivel, "academia_nivel": academia_nivel,
+		"palco_vip_desbloqueado": palco_vip_desbloqueado,
+		"academia_desbloqueada": academia_desbloqueada,
+		"overall_equipo": overall_equipo, "nivel_division": nivel_division,
+		"temporada": temporada, "jornada_actual": jornada_actual,
+		"puntos": puntos, "partidos_ganados": partidos_ganados,
+		"partidos_empatados": partidos_empatados, "partidos_perdidos": partidos_perdidos,
+		"goles_favor": goles_favor, "goles_contra": goles_contra,
+		"rivales": rivales, "mercado_jugadores": mercado_jugadores,
+		"mercado_premium": mercado_premium,
+		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
+		"tiempo_ultima_rotacion_premium": tiempo_ultima_rotacion_premium,
+		"tiempo_cierre": Time.get_unix_time_from_system(),
+		"racha_actual":             racha_actual,
+		"racha_maxima":             racha_maxima,
+		"ascensos_totales":         ascensos_totales,
+		"descensos_totales":        descensos_totales,
+		"trofeos":                  trofeos,
+		"mejor_division_alcanzada": mejor_division_alcanzada,
+		"partidos_totales":         partidos_totales,
+		"ultimo_video_timestamp":   ultimo_video_timestamp,
+		"videos_vistos_hoy":        videos_vistos_hoy,
+		"fecha_ultimo_video_dia":   fecha_ultimo_video_dia,
+		"videos_vistos_total":      videos_vistos_total,
+		"hitos_video_disponibles":  hitos_video_disponibles,
+		"hitos_video_reclamados":   hitos_video_reclamados,
+		# Bloque 4 — Club
+		"club_nombre":               club_nombre,
+		"club_escudo_indice":        club_escudo_indice,
+		"nombre_cambiado_gratis":    nombre_cambiado_gratis,
+		"escudo_cambiado_gratis":    escudo_cambiado_gratis,
+		# Bloque 4.5 — Personalización de Estadio
+		"estadio_nombre":                   estadio_nombre,
+		"estadio_bandera_indice":           estadio_bandera_indice,
+		"estadio_cesped_indice":            estadio_cesped_indice,
+		"estadio_nombre_cambiado_gratis":   estadio_nombre_cambiado_gratis,
+		"estadio_bandera_cambiada_gratis":  estadio_bandera_cambiada_gratis,
+		"estadio_cesped_cambiado_gratis":   estadio_cesped_cambiado_gratis,
+		"jugadores_fichados_total":  jugadores_fichados_total,
+		"fecha_ultimo_login":        fecha_ultimo_login,
+		"racha_login_actual":        racha_login_actual,
+		"racha_login_maxima":        racha_login_maxima,
+		"hitos_ascensos_disponibles": hitos_ascensos_disponibles,
+		"hitos_ascensos_reclamados":  hitos_ascensos_reclamados,
+		"hitos_fichajes_disponibles": hitos_fichajes_disponibles,
+		"hitos_fichajes_reclamados":  hitos_fichajes_reclamados,
+		"hitos_partidos_disponibles": hitos_partidos_disponibles,
+		"hitos_partidos_reclamados":  hitos_partidos_reclamados,
+		"hitos_racha_disponibles":    hitos_racha_disponibles,
+		"hitos_racha_reclamados":     hitos_racha_reclamados,
+		"hitos_login_disponibles":    hitos_login_disponibles,
+		"hitos_login_reclamados":     hitos_login_reclamados,
+		"hitos_estadio_disponibles":  hitos_estadio_disponibles,
+		"hitos_estadio_reclamados":   hitos_estadio_reclamados,
+		# Bloque 4.5 — Trofeos
+		"hitos_trofeos_disponibles": hitos_trofeos_disponibles,
+		"hitos_trofeos_reclamados":  hitos_trofeos_reclamados,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -403,34 +1443,92 @@ func guardar() -> void:
 func cargar() -> void:
 	if not FileAccess.file_exists(RUTA_GUARDADO):
 		return
-
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.READ)
-	var texto = archivo.get_as_text()
+	var texto   = archivo.get_as_text()
 	archivo.close()
-
 	var datos = JSON.parse_string(texto)
 	if datos == null:
 		return
 
-	fichas                 = datos.get("fichas", 0.0)
-	tokens                 = datos.get("tokens", 0)
-	gradas_nivel           = datos.get("gradas_nivel", 1)
-	tienda_nivel           = datos.get("tienda_nivel", 1)
-	overall_equipo         = datos.get("overall_equipo", 50)
-	division               = datos.get("division", 5)
-	temporada              = datos.get("temporada", 1)
-	jornada_actual         = datos.get("jornada_actual", 0)
-	puntos                 = datos.get("puntos", 0)
-	partidos_ganados       = datos.get("partidos_ganados", 0)
-	partidos_empatados     = datos.get("partidos_empatados", 0)
-	partidos_perdidos      = datos.get("partidos_perdidos", 0)
-	goles_favor            = datos.get("goles_favor", 0)
-	goles_contra           = datos.get("goles_contra", 0)
-	rivales                = datos.get("rivales", rivales)
-	mercado_jugadores      = datos.get("mercado_jugadores", [])       # NUEVO
-	tiempo_ultima_rotacion = datos.get("tiempo_ultima_rotacion", 0.0) # NUEVO
+	fichas                          = datos.get("fichas", 0.0)
+	tokens                          = datos.get("tokens", 0)
+	gradas_nivel                    = datos.get("gradas_nivel", 1)
+	tienda_nivel                    = datos.get("tienda_nivel", 1)
+	cafeteria_nivel                 = datos.get("cafeteria_nivel", 1)
+	sala_prensa_nivel               = datos.get("sala_prensa_nivel", 1)
+	palco_vip_nivel                 = datos.get("palco_vip_nivel", 1)
+	academia_nivel                  = datos.get("academia_nivel", 1)
+	palco_vip_desbloqueado          = datos.get("palco_vip_desbloqueado", false)
+	academia_desbloqueada           = datos.get("academia_desbloqueada", false)
+	overall_equipo                  = datos.get("overall_equipo", 45)
+	nivel_division                  = datos.get("nivel_division", 1)
+	temporada                       = datos.get("temporada", 1)
+	jornada_actual                  = datos.get("jornada_actual", 0)
+	puntos                          = datos.get("puntos", 0)
+	partidos_ganados                = datos.get("partidos_ganados", 0)
+	partidos_empatados              = datos.get("partidos_empatados", 0)
+	partidos_perdidos               = datos.get("partidos_perdidos", 0)
+	goles_favor                     = datos.get("goles_favor", 0)
+	goles_contra                    = datos.get("goles_contra", 0)
+	rivales                         = datos.get("rivales", [])
+	mercado_jugadores               = datos.get("mercado_jugadores", [])
+	mercado_premium                 = datos.get("mercado_premium", [])
+	tiempo_ultima_rotacion          = datos.get("tiempo_ultima_rotacion", 0.0)
+	tiempo_ultima_rotacion_premium  = datos.get("tiempo_ultima_rotacion_premium", 0.0)
+	racha_actual                    = datos.get("racha_actual", 0)
+	racha_maxima                    = datos.get("racha_maxima", 0)
+	ascensos_totales                = datos.get("ascensos_totales", 0)
+	descensos_totales               = datos.get("descensos_totales", 0)
+	trofeos                         = datos.get("trofeos", 0)
+	mejor_division_alcanzada        = datos.get("mejor_division_alcanzada", nivel_division)
+	partidos_totales                = datos.get("partidos_totales", 0)
+	ultimo_video_timestamp          = datos.get("ultimo_video_timestamp", 0.0)
+	videos_vistos_hoy               = datos.get("videos_vistos_hoy", 0)
+	fecha_ultimo_video_dia          = datos.get("fecha_ultimo_video_dia", "")
+	videos_vistos_total             = datos.get("videos_vistos_total", 0)
+	hitos_video_disponibles         = datos.get("hitos_video_disponibles", [false, false, false, false, false])
+	hitos_video_reclamados          = datos.get("hitos_video_reclamados", [false, false, false, false, false])
 
-	# ── Migración: saves antiguos sin stats de rivales ────────────────
+	# Bloque 4 — Club (con valores por defecto para saves antiguos que no
+	# tienen todavía estos campos). Ojo: si tu save anterior ya tenía un
+	# hito marcado como "reclamado" con el sistema viejo (el que pagaba
+	# solo), aquí se sigue leyendo como reclamado = ya pagado, así que no
+	# se vuelve a cobrar dos veces.
+	club_nombre                = datos.get("club_nombre", "Tu Club")
+	club_escudo_indice         = datos.get("club_escudo_indice", -1)
+	estadio_nombre                  = datos.get("estadio_nombre", "Estadio Municipal")
+	estadio_bandera_indice          = datos.get("estadio_bandera_indice", -1)
+	estadio_cesped_indice           = datos.get("estadio_cesped_indice", 0)
+	estadio_nombre_cambiado_gratis  = datos.get("estadio_nombre_cambiado_gratis", false)
+	estadio_bandera_cambiada_gratis = datos.get("estadio_bandera_cambiada_gratis", false)
+	estadio_cesped_cambiado_gratis  = datos.get("estadio_cesped_cambiado_gratis", false)
+	nombre_cambiado_gratis     = datos.get("nombre_cambiado_gratis", false)
+	escudo_cambiado_gratis     = datos.get("escudo_cambiado_gratis", false)
+	jugadores_fichados_total   = datos.get("jugadores_fichados_total", 0)
+	fecha_ultimo_login         = datos.get("fecha_ultimo_login", "")
+	racha_login_actual         = datos.get("racha_login_actual", 0)
+	racha_login_maxima         = datos.get("racha_login_maxima", 0)
+
+	hitos_ascensos_disponibles = datos.get("hitos_ascensos_disponibles", [false, false, false, false])
+	hitos_ascensos_reclamados  = datos.get("hitos_ascensos_reclamados", [false, false, false, false])
+	hitos_fichajes_disponibles = datos.get("hitos_fichajes_disponibles", [false, false, false])
+	hitos_fichajes_reclamados  = datos.get("hitos_fichajes_reclamados", [false, false, false])
+	hitos_partidos_disponibles = datos.get("hitos_partidos_disponibles", [false, false, false])
+	hitos_partidos_reclamados  = datos.get("hitos_partidos_reclamados", [false, false, false])
+	# Bloque 4.5: tabla de racha ampliada de 3 a 4 hitos (5/10/20/50).
+	# Sin migración especial — si vienes de un save de antes de este
+	# cambio, borra user://savegame.json antes de probar.
+	hitos_racha_disponibles    = datos.get("hitos_racha_disponibles", [false, false, false, false])
+	hitos_racha_reclamados     = datos.get("hitos_racha_reclamados", [false, false, false, false])
+	hitos_login_disponibles    = datos.get("hitos_login_disponibles", [false, false, false, false])
+	hitos_login_reclamados     = datos.get("hitos_login_reclamados", [false, false, false, false])
+	hitos_estadio_disponibles  = datos.get("hitos_estadio_disponibles", [false, false, false])
+	hitos_estadio_reclamados   = datos.get("hitos_estadio_reclamados", [false, false, false])
+
+	# Bloque 4.5 — Trofeos (categoría nueva, no existe en saves antiguos)
+	hitos_trofeos_disponibles = datos.get("hitos_trofeos_disponibles", [false, false, false, false, false])
+	hitos_trofeos_reclamados  = datos.get("hitos_trofeos_reclamados", [false, false, false, false, false])
+
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
 		if not r.has("pe"): r["pe"] = 0
@@ -438,15 +1536,23 @@ func cargar() -> void:
 		if not r.has("gf"): r["gf"] = 0
 		if not r.has("gc"): r["gc"] = 0
 
-	# ── Offline earnings ──────────────────────────────────────────────
+	# Migración del mercado premium: saves de antes del coste dual no
+	# tienen "precio_fichas". Esto sí se mantiene aunque borres el save
+	# de prueba, por si algún día hay un save real de antes de este cambio.
+	for j in mercado_premium:
+		if not j.has("mejora") or j.get("precio_tokens", 1) < 1:
+			var diferencia: int = max(1, j.get("overall", overall_equipo) - overall_equipo)
+			j["mejora"]         = max(2, int(diferencia / 3.0))
+			j["precio_tokens"]  = _calcular_tokens_premium(overall_equipo)
+		if not j.has("precio_fichas"):
+			j["precio_fichas"] = _calcular_precio_fichas_premium(j.get("overall", overall_equipo), j["mejora"])
+
 	var tiempo_cierre: float = datos.get("tiempo_cierre", 0.0)
 	if tiempo_cierre > 0:
-		var ahora: float = Time.get_unix_time_from_system()
+		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_offline: int = int(ahora - tiempo_cierre)
-
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
-
 		if segundos_offline > 60:
 			recalcular_produccion()
 			var fichas_offline: float = fichas_por_segundo * segundos_offline

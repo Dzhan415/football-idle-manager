@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://p3kte8a3ylr4"]
+
+[ext_resource type="StyleBox" uid="uid://cmljqxbuleabd" path="res://assets/theme/panel_tab.tres" id="1_ioune"]
+
+[node name="MercadoTab" type="PanelContainer" unique_id=69855746]
+visible = false
+theme_override_styles/panel = ExtResource("1_ioune")
+metadata/_tab_index = 3
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1365282769]
+layout_mode = 2
+
+[node name="OverallLabel" type="Label" parent="VBoxContainer" unique_id=204416072]
+layout_mode = 2
+text = "Overrall del equipo"
+
+[node name="RotacionLabel" type="Label" parent="VBoxContainer" unique_id=508444109]
+layout_mode = 2
+
+[node name="JugadoresContainer" type="VBoxContainer" parent="VBoxContainer" unique_id=93689765]
+layout_mode = 2
+
+[node name="HSeparator" type="HSeparator" parent="VBoxContainer" unique_id=496722272]
+layout_mode = 2
+
+[node name="PremiumTitulo" type="Label" parent="VBoxContainer" unique_id=1776812539]
+layout_mode = 2
+text = "MERCADO PREMIUM"
+
+[node name="PremiumContainer" type="VBoxContainer" parent="VBoxContainer" unique_id=475813628]
+layout_mode = 2
