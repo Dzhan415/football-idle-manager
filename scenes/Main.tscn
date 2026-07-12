@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://b81cnsb8u2rpp" path="res://scenes/MercadoTab.gd" id="5_vcsgt"]
 [ext_resource type="PackedScene" uid="uid://p3kte8a3ylr4" path="res://scenes/Tabs/MercadoTab.tscn" id="10_wp0k4"]
 [ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
+[ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
 
 [sub_resource type="Theme" id="Theme_nxtc6"]
 default_font = ExtResource("2_c01mt")
@@ -169,3 +170,10 @@ script = ExtResource("5_vcsgt")
 visible = false
 layout_mode = 2
 metadata/_tab_index = 4
+
+[node name="Plantilla" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093394]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("13_qmy6f")
+metadata/_tab_index = 5

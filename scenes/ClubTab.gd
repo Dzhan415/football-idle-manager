@@ -29,6 +29,10 @@ var timer_video: Timer
 var banner_reclamar: Label
 var logros_container: VBoxContainer
 
+var legado_nivel_label: Label
+var legado_stats_label: Label
+var btn_prestigiar: Button
+
 
 func _ready() -> void:
 	# Limpiamos cualquier hijo que tuviera la escena antes, porque toda la
@@ -66,6 +70,8 @@ func _ready() -> void:
 	_construir_separador(vbox)
 	_construir_seccion_video(vbox)
 	_construir_separador(vbox)
+	_construir_legado_club(vbox)
+	_construir_separador(vbox)
 
 	var titulo_logros := _crear_label("🏆 LOGROS", 22, COLOR_DORADO, true)
 	vbox.add_child(titulo_logros)
@@ -94,6 +100,7 @@ func _ready() -> void:
 	GameManager.temporada_finalizada.connect(_on_cambio_generico_temporada)
 	GameManager.mercado_actualizado.connect(_refrescar_logros)
 	GameManager.mercado_premium_actualizado.connect(_refrescar_logros)
+	GameManager.prestigio_realizado.connect(_on_prestigio_realizado)
 
 
 func _construir_separador(parent: VBoxContainer) -> void:
@@ -648,6 +655,72 @@ func _on_video_visto(_fichas_ganadas: float) -> void:
 
 
 # ─────────────────────────────────────────
+#  LEGADO DEL CLUB (Prestigio — Bloque 2)
+# ─────────────────────────────────────────
+func _construir_legado_club(parent: VBoxContainer) -> void:
+	var titulo := _crear_label("👑 LEGADO DEL CLUB", 22, COLOR_DORADO, true)
+	parent.add_child(titulo)
+
+	legado_nivel_label = _crear_label("", 16, COLOR_BLANCO, false)
+	parent.add_child(legado_nivel_label)
+
+	# Los contadores de por vida (trofeos, ascensos, temporada...) NO se
+	# resetean al prestigiar — aquí se etiquetan como "de toda tu carrera"
+	# para que quede claro que vienen de ANTES del prestigio actual, sin
+	# tener que programar un sistema de historial aparte (scope innecesario).
+	legado_stats_label = _crear_label("", 13, Color(1, 1, 1, 0.7), false)
+	legado_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	parent.add_child(legado_stats_label)
+
+	btn_prestigiar = Button.new()
+	btn_prestigiar.custom_minimum_size = Vector2(0, 44)
+	btn_prestigiar.pressed.connect(_abrir_dialogo_prestigio)
+	parent.add_child(btn_prestigiar)
+
+	_actualizar_legado_club()
+
+
+func _actualizar_legado_club() -> void:
+	var porcentaje_bonus: int = int(GameManager.nivel_prestigio * GameManager.PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL * 100)
+	legado_nivel_label.text = "Nivel de prestigio: %d   ·   +%d%% producción permanente" % [
+		GameManager.nivel_prestigio, porcentaje_bonus
+	]
+
+	legado_stats_label.text = "De toda tu carrera: 🏆 %d trofeos · ⬆ %d ascensos · 🗓 temporada %d" % [
+		GameManager.trofeos, GameManager.ascensos_totales, GameManager.temporada
+	]
+
+	if GameManager.puede_prestigiar():
+		btn_prestigiar.disabled = false
+		btn_prestigiar.text = "🔁 Prestigiar ahora"
+	else:
+		btn_prestigiar.disabled = true
+		btn_prestigiar.text = "🔒 Sé campeón de Primera División I para desbloquear"
+
+
+func _abrir_dialogo_prestigio() -> void:
+	var dialogo := ConfirmationDialog.new()
+	dialogo.title = "¿Prestigiar el club?"
+	dialogo.dialog_text = (
+		"Se REINICIAN: overall, división, Estadio (con sus desbloqueos), fichas y Plantilla.\n\n"
+		+ "Se MANTIENEN: tokens, logros ya reclamados, trofeos/ascensos/temporada y la personalización del club.\n\n"
+		+ "Ganas: nivel de prestigio +1, +%d%% producción permanente y %d tokens de regalo.\n\n"
+		+ "Esta acción no se puede deshacer."
+	) % [int(GameManager.PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL * 100), GameManager.TOKENS_POR_PRESTIGIO]
+	dialogo.get_ok_button().text = "Prestigiar"
+	dialogo.confirmed.connect(func():
+		GameManager.prestigiar()
+	)
+	add_child(dialogo)
+	dialogo.popup_centered()
+
+
+func _on_prestigio_realizado(_nuevo_nivel: int) -> void:
+	_actualizar_legado_club()
+	_refrescar_logros()
+
+
+# ─────────────────────────────────────────
 #  LOGROS
 # ─────────────────────────────────────────
 func _nivel_max_estadio() -> int:
@@ -859,6 +932,7 @@ func _on_cambio_generico_dict(_resultado: Dictionary) -> void:
 
 func _on_cambio_generico_temporada(_posicion, _total, _fichas_bonus, _tokens_ganados, _resultado) -> void:
 	_refrescar_logros()
+	_actualizar_legado_club()
 
 
 # ─────────────────────────────────────────
