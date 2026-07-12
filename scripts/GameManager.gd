@@ -313,7 +313,61 @@ const COSTE_ROTACION_TRAMO_4: int = 1
 # su propio límite y no se pisan entre sí.
 const OVERALL_MAXIMO_EQUIPO: int = 120   # tope de overall_equipo (solo fichajes)
 const OVERALL_MAXIMO_FUTURO: int = 120   # alias legado, mismo valor — no eliminado para no romper referencias
-const OVERALL_MAXIMO_TOTAL: int  = 145   # overall_equipo (120) + Entrenador a tope (+25)
+const OVERALL_MAXIMO_TOTAL: int  = 145   # alias legado (equipo+Entrenador); overall_total() ya no lo usa como tope, ver OVERALL_MAXIMO_ABSOLUTO
+const OVERALL_MAXIMO_ABSOLUTO: int = 200 # tope final entre Mercado + Entrenador + Entrenamiento de Plantilla (Bloque 3)
+
+# ─────────────────────────────────────────
+#  PRESTIGIO — "Legado del Club" (Bloque post-v0.6.0, Bloque 2)
+# ─────────────────────────────────────────
+# Se desbloquea al haber sido CAMPEÓN de Primera División I (nivel 21)
+# al menos una vez — no solo llegar, ganarla. Ver rama "campeon_tope" de
+# _calcular_fin_temporada(). El jugador decide cuándo prestigiar, nunca
+# es automático (botón manual en ClubTab.gd con ConfirmationDialog).
+var nivel_prestigio: int      = 0
+var ha_sido_campeon_max: bool = true
+
+const PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL: float = 0.10  # +10% permanente/nivel, acumulable
+const TOKENS_POR_PRESTIGIO: int                   = 5
+
+# ─────────────────────────────────────────
+#  PLANTILLA-LITE (Bloque post-v0.6.0, Bloque 3)
+# ─────────────────────────────────────────
+# Array persistente de jugadores fichados. simular_partido() NO lo toca
+# — sigue comparando overall_total() contra el rival como siempre; la
+# Plantilla es una capa de gestión encima, no un rediseño del simulador.
+# "precio_pagado" no estaba en el diseño original: hace falta guardarlo
+# para poder calcular el reembolso del 50% al vender (ver vender_jugador()).
+var plantilla: Array = []
+
+const NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR: int = 10
+const BONUS_OVR_POR_NIVEL_ENTRENAMIENTO: float = 0.2
+const PORCENTAJE_REEMBOLSO_VENTA: float = 0.5
+
+const COSTE_BASE_ENTRENAMIENTO_NORMAL: int    = 300
+const COSTE_BASE_ENTRENAMIENTO_DESTACADO: int = 600
+const COSTE_BASE_ENTRENAMIENTO_ESTRELLA: int  = 1200
+
+# Nombres de pila para combinar con NOMBRES_JUGADORES (apellidos) y evitar
+# que la Plantilla acabe con nombres repetidos (40 pila × 80 apellidos =
+# 3.200 combinaciones, suficiente margen).
+const NOMBRES_PILA: Array = [
+	"Alejandro", "Daniel", "Javier", "Carlos", "David",
+	"Adrián", "Pablo", "Sergio", "Álvaro", "Diego",
+	"Iván", "Marcos", "Rubén", "Hugo", "Mario",
+	"Raúl", "Jorge", "Óscar", "Fernando", "Miguel",
+	"Antonio", "Manuel", "José", "Francisco", "Juan",
+	"Luis", "Pedro", "Ángel", "Gonzalo", "Emilio",
+	"Rafael", "Ignacio", "Vicente", "Enrique", "Alberto",
+	"Gabriel", "Nicolás", "Samuel", "Andrés", "Roberto"
+]
+
+# Genera "Nombre Apellido" combinando NOMBRES_PILA + NOMBRES_JUGADORES.
+# Sustituye a los sitios que antes sacaban solo un apellido suelto
+# (generar_mercado() y generar_mercado_premium()).
+func _nombre_aleatorio() -> String:
+	var pila: String     = NOMBRES_PILA[randi_range(0, NOMBRES_PILA.size() - 1)]
+	var apellido: String = NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)]
+	return "%s %s" % [pila, apellido]
 
 # ─────────────────────────────────────────
 #  REBALANCE ECONÓMICO — penalización por infrainversión en Estadio
@@ -488,10 +542,12 @@ signal mercado_actualizado
 signal overall_actualizado(nuevo_overall: int)
 signal tokens_actualizados(cantidad: int)
 signal mercado_premium_actualizado
+signal plantilla_actualizada
 signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
 signal video_visto(fichas_ganadas: float)
 
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
+signal prestigio_realizado(nuevo_nivel_prestigio: int)
 
 # Señales del sistema de Club / Logros
 signal club_nombre_actualizado(nuevo_nombre: String)
@@ -547,6 +603,11 @@ func recalcular_produccion() -> void:
 	# calculado con todos los edificios de arriba (no es un sumando más).
 	if entrenador_desbloqueado:
 		fichas_por_segundo *= (1.0 + entrenador_nivel * ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL)
+
+	# Prestigio: multiplicador permanente, se acumula con cada nivel de
+	# prestigio y sobrevive al reset (por eso no se toca en prestigiar()).
+	if nivel_prestigio > 0:
+		fichas_por_segundo *= (1.0 + nivel_prestigio * PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL)
 
 	emit_signal("produccion_actualizada", fichas_por_segundo)
 
@@ -985,8 +1046,78 @@ func mejorar_entrenador() -> bool:
 # para el precio del Mercado Normal ni el umbral del Mercado Premium (esos
 # siguen mirando solo overall_equipo, ver diseño del bloque).
 func overall_total() -> int:
-	var bono_entrenador: int = int(entrenador_nivel * ENTRENADOR_BONUS_OVR_POR_NIVEL) if entrenador_desbloqueado else 0
-	return clamp(overall_equipo + bono_entrenador, 45, OVERALL_MAXIMO_TOTAL)
+	var bono_entrenador: int      = int(entrenador_nivel * ENTRENADOR_BONUS_OVR_POR_NIVEL) if entrenador_desbloqueado else 0
+	var bono_entrenamiento: float = _bono_entrenamiento_total()
+	return clamp(overall_equipo + bono_entrenador + int(bono_entrenamiento), 45, OVERALL_MAXIMO_ABSOLUTO)
+
+
+# ─────────────────────────────────────────
+#  PRESTIGIO — "Legado del Club"
+# ─────────────────────────────────────────
+func puede_prestigiar() -> bool:
+	return ha_sido_campeon_max
+
+# Resetea overall/división/Estadio/fichas/Plantilla, conserva tokens,
+# logros reclamados y estadísticas de por vida (trofeos, ascensos,
+# temporada, mejor_division_alcanzada, contadores de rareza...), y
+# reinicia la temporada EN CURSO (puntos/racha/jornada/rivales) ya que
+# vuelves a jugar en división 1. Se llama desde el botón manual en
+# ClubTab.gd, después del ConfirmationDialog.
+func prestigiar() -> bool:
+	if not puede_prestigiar():
+		return false
+
+	# Reset de equipo y economía
+	overall_equipo = 45
+	nivel_division = 1
+	fichas         = 0.0
+
+	# Reset de Estadio completo, incluidos los desbloqueos (vuelven a
+	# pedirse desde cero, como si nunca se hubieran pagado)
+	gradas_norte_nivel      = 1
+	gradas_sur_nivel        = 1
+	gradas_este_nivel       = 1
+	gradas_oeste_nivel      = 1
+	tienda_nivel            = 1
+	cafeteria_nivel         = 1
+	sala_prensa_nivel       = 1
+	palco_vip_nivel         = 1
+	academia_nivel          = 1
+	entrenador_nivel        = 1
+	palco_vip_desbloqueado  = false
+	academia_desbloqueada   = false
+	entrenador_desbloqueado = false
+
+	# Reset de Plantilla-lite completa (Bloque 3) — así no se arranca
+	# con overall gratis de la plantilla vieja
+	plantilla.clear()
+
+	# Reset de la temporada EN CURSO (vuelves a división 1 con marcador
+	# limpio); NO se toca "temporada" (contador de por vida, sigue
+	# subiendo) ni "mejor_division_alcanzada" (récord histórico)
+	jornada_actual     = 0
+	puntos             = 0
+	partidos_ganados   = 0
+	partidos_empatados = 0
+	partidos_perdidos  = 0
+	goles_favor        = 0
+	goles_contra       = 0
+	racha_actual       = 0
+	_generar_rivales()
+
+	# Ganancias de prestigio
+	nivel_prestigio += 1
+	tokens          += TOKENS_POR_PRESTIGIO
+
+	recalcular_produccion()
+	emit_signal("fichas_actualizadas", fichas)
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("overall_actualizado", overall_total())
+	emit_signal("plantilla_actualizada")
+	emit_signal("prestigio_realizado", nivel_prestigio)
+
+	guardar()
+	return true
 
 
 # ─────────────────────────────────────────
@@ -1069,6 +1200,7 @@ func _calcular_fin_temporada() -> void:
 		_comprobar_logros_trofeos()
 	elif posicion == 1 and nivel_division == NIVEL_DIVISION_MAXIMO:
 		resultado_temporada = "campeon_tope"
+		ha_sido_campeon_max  = true  # desbloquea el Prestigio, ver puede_prestigiar()
 		tokens_ganados       = TOKENS_CAMPEON_ABSOLUTO
 		tokens              += tokens_ganados
 		emit_signal("tokens_actualizados", tokens)
@@ -1149,7 +1281,7 @@ func generar_mercado() -> void:
 		)
 		var precio: int = _calcular_precio_mercado_normal(overall_jugador)
 		mercado_jugadores.append({
-			"nombre":  NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"nombre":  _nombre_aleatorio(),
 			"overall": overall_jugador,
 			"precio":  precio
 		})
@@ -1164,10 +1296,25 @@ func fichar_jugador(indice: int) -> bool:
 		return false
 	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 5.0))
 	overall_equipo  = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + mejora)
+
+	# Bloque 3 — Plantilla-lite: el jugador ya no se descarta tras
+	# calcular la mejora, se guarda para poder verlo/entrenarlo/venderlo
+	# en la pestaña Plantilla. Rareza "Normal" fija: el Mercado normal no
+	# sortea rareza, eso es solo del Premium.
+	plantilla.append({
+		"nombre":               jugador["nombre"],
+		"overall":              jugador["overall"],
+		"rareza":               "Normal",
+		"mejora":               mejora,
+		"nivel_entrenamiento":  0,
+		"precio_pagado":        jugador["precio"],
+	})
+
 	mercado_jugadores.remove_at(indice)
 	jugadores_fichados_total += 1
 	_comprobar_logros_fichajes()
 	emit_signal("mercado_actualizado")
+	emit_signal("plantilla_actualizada")
 	emit_signal("overall_actualizado", overall_total())
 	return true
 
@@ -1275,7 +1422,7 @@ func generar_mercado_premium() -> void:
 		var precio_fichas: int  = _calcular_precio_fichas_premium(overall_jugador, mejora)
 
 		mercado_premium.append({
-			"nombre":        NOMBRES_JUGADORES[randi_range(0, NOMBRES_JUGADORES.size() - 1)],
+			"nombre":        _nombre_aleatorio(),
 			"overall":       overall_jugador,
 			"mejora":        mejora,
 			"precio_tokens": precio_tokens,
@@ -1316,10 +1463,22 @@ func fichar_jugador_premium(indice: int) -> bool:
 		"Destacado": jugadores_destacado_fichados_total += 1
 		_:           jugadores_normal_fichados_total    += 1
 
+	# Bloque 3 — Plantilla-lite: aquí sí se guarda la rareza real del
+	# jugador (a diferencia del Mercado normal, que siempre es "Normal").
+	plantilla.append({
+		"nombre":               jugador["nombre"],
+		"overall":              jugador["overall"],
+		"rareza":               jugador.get("rareza", "Normal"),
+		"mejora":               jugador["mejora"],
+		"nivel_entrenamiento":  0,
+		"precio_pagado":        jugador["precio_fichas"],
+	})
+
 	mercado_premium.remove_at(indice)
 	jugadores_fichados_total += 1
 	_comprobar_logros_fichajes()
 	emit_signal("mercado_premium_actualizado")
+	emit_signal("plantilla_actualizada")
 	emit_signal("overall_actualizado", overall_total())
 	return true
 
@@ -1327,6 +1486,73 @@ func segundos_para_rotacion_premium() -> int:
 	var ahora:        float = Time.get_unix_time_from_system()
 	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
 	return max(0, int(ROTACION_MERCADO_PREMIUM_SEGUNDOS - transcurrido))
+
+
+# ─────────────────────────────────────────
+#  PLANTILLA-LITE — entrenamiento y venta
+# ─────────────────────────────────────────
+# Coste base de entrenar 1 nivel según la rareza del jugador (más cara
+# cuanto más rara). El bono de overall (+0.2/nivel) es el mismo para
+# las 3 rarezas — solo el precio cambia.
+func _coste_base_entrenamiento(rareza: String) -> int:
+	match rareza:
+		"Estrella":  return COSTE_BASE_ENTRENAMIENTO_ESTRELLA
+		"Destacado": return COSTE_BASE_ENTRENAMIENTO_DESTACADO
+		_:           return COSTE_BASE_ENTRENAMIENTO_NORMAL
+
+# Reutiliza la misma curva exponencial de Estadio (_coste_exponencial),
+# con tope 10 nunca sale del primer tramo (×1.8).
+func coste_entrenamiento_jugador(indice: int) -> int:
+	if indice < 0 or indice >= plantilla.size():
+		return -1
+	var jugador: Dictionary = plantilla[indice]
+	if jugador["nivel_entrenamiento"] >= NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
+		return -1
+	var base: int = _coste_base_entrenamiento(jugador.get("rareza", "Normal"))
+	return _coste_exponencial(base, jugador["nivel_entrenamiento"] + 1)
+
+func entrenar_jugador(indice: int) -> bool:
+	if indice < 0 or indice >= plantilla.size():
+		return false
+	var jugador: Dictionary = plantilla[indice]
+	if jugador["nivel_entrenamiento"] >= NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
+		return false
+	var coste: int = coste_entrenamiento_jugador(indice)
+	if not gastar_fichas(coste):
+		return false
+	jugador["nivel_entrenamiento"] += 1
+	emit_signal("plantilla_actualizada")
+	emit_signal("overall_actualizado", overall_total())
+	guardar()
+	return true
+
+# Suma agregada de bono de entrenamiento de TODOS los jugadores de la
+# Plantilla — el sumidero de fichas "infinito": cuantos más jugadores
+# tengas, más entrenamientos puedes seguir comprando.
+func _bono_entrenamiento_total() -> float:
+	var total: float = 0.0
+	for j in plantilla:
+		total += j.get("nivel_entrenamiento", 0) * BONUS_OVR_POR_NIVEL_ENTRENAMIENTO
+	return total
+
+# Vender recupera el 50% de "precio_pagado" y resta "mejora" a
+# overall_equipo (si no restara, vender sería dinero gratis sin coste
+# real). El entrenamiento invertido en ese jugador se pierde con él, no
+# se reembolsa aparte.
+func vender_jugador(indice: int) -> bool:
+	if indice < 0 or indice >= plantilla.size():
+		return false
+	var jugador: Dictionary = plantilla[indice]
+	var reembolso: float    = jugador.get("precio_pagado", 0.0) * PORCENTAJE_REEMBOLSO_VENTA
+
+	overall_equipo = max(45, overall_equipo - jugador.get("mejora", 0))
+	plantilla.remove_at(indice)
+	añadir_fichas(reembolso)
+
+	emit_signal("plantilla_actualizada")
+	emit_signal("overall_actualizado", overall_total())
+	guardar()
+	return true
 
 
 # ─────────────────────────────────────────
@@ -1724,6 +1950,11 @@ func guardar() -> void:
 		# Bloque 4.5 — Trofeos
 		"hitos_trofeos_disponibles": hitos_trofeos_disponibles,
 		"hitos_trofeos_reclamados":  hitos_trofeos_reclamados,
+		# Bloque 2 — Prestigio
+		"nivel_prestigio":     nivel_prestigio,
+		"ha_sido_campeon_max": ha_sido_campeon_max,
+		# Bloque 3 — Plantilla-lite
+		"plantilla": plantilla,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -1826,6 +2057,16 @@ func cargar() -> void:
 	# Bloque 4.5 — Trofeos (categoría nueva, no existe en saves antiguos)
 	hitos_trofeos_disponibles = datos.get("hitos_trofeos_disponibles", [false, false, false, false, false])
 	hitos_trofeos_reclamados  = datos.get("hitos_trofeos_reclamados", [false, false, false, false, false])
+
+	# Bloque 2 — Prestigio (no existe en saves antiguos)
+	nivel_prestigio     = datos.get("nivel_prestigio", 0)
+	ha_sido_campeon_max = datos.get("ha_sido_campeon_max", false)
+
+	# Bloque 3 — Plantilla-lite (no existe en saves antiguos)
+	plantilla = datos.get("plantilla", [])
+	for j in plantilla:
+		if not j.has("precio_pagado"):
+			j["precio_pagado"] = 0.0  # saves de antes de este campo: sin reembolso al vender
 
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
