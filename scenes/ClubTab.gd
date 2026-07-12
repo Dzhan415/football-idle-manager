@@ -58,6 +58,8 @@ func _ready() -> void:
 
 	_construir_cabecera(vbox)
 	_construir_separador(vbox)
+	_construir_boton_ficha(vbox)
+	_construir_separador(vbox)
 	_construir_personalizacion_estadio(vbox)
 	_construir_separador(vbox)
 	_construir_racha_login(vbox)
@@ -76,9 +78,6 @@ func _ready() -> void:
 	logros_container.add_theme_constant_override("separation", 14)
 	vbox.add_child(logros_container)
 	_refrescar_logros()
-
-	_construir_separador(vbox)
-	_construir_boton_ficha(vbox)
 
 	# Señales de GameManager que hacen que la pantalla se actualice sola
 	GameManager.club_nombre_actualizado.connect(_on_club_nombre_actualizado)
@@ -150,14 +149,27 @@ func _actualizar_escudo_display() -> void:
 
 func _actualizar_textos_botones() -> void:
 	if GameManager.nombre_cambiado_gratis:
-		btn_cambiar_nombre.text = "Cambiar nombre (1 🪙)"
+		btn_cambiar_nombre.text = "Cambiar nombre (1)"
+		_marcar_boton_con_token(btn_cambiar_nombre)
 	else:
 		btn_cambiar_nombre.text = "Cambiar nombre (Gratis)"
 
 	if GameManager.escudo_cambiado_gratis:
-		btn_cambiar_escudo.text = "Cambiar escudo (1 🪙)"
+		btn_cambiar_escudo.text = "Cambiar escudo (1)"
+		_marcar_boton_con_token(btn_cambiar_escudo)
 	else:
 		btn_cambiar_escudo.text = "Elegir escudo (Gratis)"
+
+
+# Los Button no admiten texturas incrustadas en medio del texto, así que
+# el token se muestra como icono a la izquierda del botón (boton.icon),
+# igual que un botón normal con icono. Sustituye al emoji 🪙 que llevaba
+# el texto antes.
+func _marcar_boton_con_token(boton: Button) -> void:
+	const RUTA_TOKEN: String = "res://assets/images/coin_gold.png"
+	if ResourceLoader.exists(RUTA_TOKEN):
+		boton.icon = load(RUTA_TOKEN)
+		boton.expand_icon = false
 
 
 func _abrir_dialogo_nombre() -> void:
@@ -640,8 +652,11 @@ func _on_video_visto(_fichas_ganadas: float) -> void:
 # ─────────────────────────────────────────
 func _nivel_max_estadio() -> int:
 	var niveles: Array = [
-		GameManager.gradas_nivel, GameManager.tienda_nivel, GameManager.cafeteria_nivel,
-		GameManager.sala_prensa_nivel, GameManager.palco_vip_nivel, GameManager.academia_nivel
+		GameManager.gradas_norte_nivel, GameManager.gradas_sur_nivel,
+		GameManager.gradas_este_nivel, GameManager.gradas_oeste_nivel,
+		GameManager.tienda_nivel, GameManager.cafeteria_nivel,
+		GameManager.sala_prensa_nivel, GameManager.palco_vip_nivel,
+		GameManager.academia_nivel, GameManager.entrenador_nivel,
 	]
 	return niveles.max()
 
@@ -765,9 +780,16 @@ func _crear_fila_logro(categoria: String, indice: int, hito: Dictionary, actual:
 	label_progreso.custom_minimum_size = Vector2(120, 0)
 	fila.add_child(label_progreso)
 
+	var premio_hbox := HBoxContainer.new()
+	premio_hbox.add_theme_constant_override("separation", 4)
+	premio_hbox.custom_minimum_size = Vector2(90, 0)
+
 	var label_premio := _crear_label(_texto_premio(hito), 13, COLOR_DORADO if reclamado else COLOR_BLANCO, false)
-	label_premio.custom_minimum_size = Vector2(90, 0)
-	fila.add_child(label_premio)
+	premio_hbox.add_child(label_premio)
+	if hito.get("tokens", 0) > 0:
+		premio_hbox.add_child(_crear_icono_token_logro())
+
+	fila.add_child(premio_hbox)
 
 	# Tres estados: bloqueado (nada), disponible (botón), reclamado (check).
 	if reclamado:
@@ -798,7 +820,7 @@ func _texto_premio(hito: Dictionary) -> String:
 		else:
 			partes.append("+%dh 💵" % int(round(horas)))
 	if hito.get("tokens", 0) > 0:
-		partes.append("+%d 🪙" % hito["tokens"])
+		partes.append("+%d" % hito["tokens"])
 
 	if partes.is_empty():
 		return "—"
@@ -806,6 +828,21 @@ func _texto_premio(hito: Dictionary) -> String:
 	for i in range(1, partes.size()):
 		resultado += "  " + partes[i]
 	return resultado
+
+
+# Icono de token reutilizable para la fila de logros (sustituye al 🪙).
+# Independiente del que ya existe en EstadioTab/MercadoTab porque cada
+# escena crea sus propios nodos, no se pueden compartir instancias.
+func _crear_icono_token_logro() -> TextureRect:
+	var icon := TextureRect.new()
+	const RUTA_TOKEN: String = "res://assets/images/coin_gold.png"
+	if ResourceLoader.exists(RUTA_TOKEN):
+		icon.texture = load(RUTA_TOKEN)
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return icon
 
 
 func _on_logro_disponible(_categoria: String, _indice: int, _cantidad: int) -> void:

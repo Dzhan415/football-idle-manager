@@ -75,7 +75,12 @@ func _actualizar_estado_botones_premium() -> void:
 		)
 
 func _actualizar_ui() -> void:
-	overall_label.text = "Overall del equipo: %d" % GameManager.overall_equipo
+	if GameManager.entrenador_desbloqueado:
+		overall_label.text = "Overall del equipo: %d  (%d + Entrenador)" % [
+			GameManager.overall_total(), GameManager.overall_equipo
+		]
+	else:
+		overall_label.text = "Overall del equipo: %d" % GameManager.overall_equipo
 	_actualizar_cuenta_atras()
 	_construir_tarjetas()
 	_construir_tarjetas_premium()
@@ -295,6 +300,24 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	overall_lbl.custom_minimum_size.x = 60
 	overall_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 	tarjeta.add_child(overall_lbl)
+
+	# Rareza (Bloque 4.75): color distinto según Normal/Destacado/Estrella,
+	# para que se distinga de un vistazo sin tener que leer el texto.
+	var rareza: String = jugador.get("rareza", "Normal")
+	var rareza_lbl = Label.new()
+	rareza_lbl.text = rareza
+	rareza_lbl.add_theme_font_size_override("font_size", 11)
+	rareza_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rareza_lbl.custom_minimum_size.x = 60
+	rareza_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
+	match rareza:
+		"Estrella":
+			rareza_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
+		"Destacado":
+			rareza_lbl.add_theme_color_override("font_color", Color(0.4, 0.8, 1.0))
+		_:
+			rareza_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	tarjeta.add_child(rareza_lbl)
 
 	# Precio dual: tokens arriba, fichas debajo. Centrado verticalmente
 	# respecto al resto de la fila (antes se quedaba pegado arriba).

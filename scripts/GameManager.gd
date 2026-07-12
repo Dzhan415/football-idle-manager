@@ -70,7 +70,19 @@ const BONUS_ACADEMIA: float     = 5.0
 # ─────────────────────────────────────────
 #  ESTADIO — niveles y costes base
 # ─────────────────────────────────────────
-var gradas_nivel: int      = 1
+# Gradas — divididas en 4 tribunas independientes (Bloque 4.75/5). Norte
+# y Sur son los fondos (detrás de las porterías, más pequeños en la
+# realidad); Este y Oeste son las tribunas laterales (más grandes). Por
+# eso Norte/Sur topan antes (nivel 30) que Este/Oeste (nivel 50) — mismo
+# coste y mismo bonus por nivel, pero Este/Oeste pueden crecer más.
+var gradas_norte_nivel: int = 1
+var gradas_sur_nivel: int   = 1
+var gradas_este_nivel: int  = 1
+var gradas_oeste_nivel: int = 1
+
+const NIVEL_MAXIMO_GRADAS_FONDO: int    = 30  # Norte y Sur
+const NIVEL_MAXIMO_GRADAS_LATERAL: int  = 50  # Este y Oeste
+
 var tienda_nivel: int      = 1
 var cafeteria_nivel: int   = 1
 var sala_prensa_nivel: int = 1
@@ -102,6 +114,26 @@ const ACADEMIA_TOKENS_MULT: float  = 1.7
 const INTERVALO_HITO_TOKENS: int   = 10
 
 # ─────────────────────────────────────────
+#  ENTRENADOR (Bloque 4.75) — nivel 1-50
+# ─────────────────────────────────────────
+# El Entrenador es distinto a los demás edificios: no se desbloquea con
+# tokens al momento (como Palco VIP/Academia), sino al ALCANZAR una
+# división concreta, y luego se paga con fichas + tokens a la vez (ver
+# desbloquear_entrenador()). Antes de llegar a esa división, ni siquiera
+# se puede pagar aunque tengas de sobra — está bloqueado por progreso,
+# no solo por precio.
+var entrenador_nivel: int          = 1
+var entrenador_desbloqueado: bool  = false
+
+const COSTE_BASE_ENTRENADOR: int   = 5000
+const DIVISION_DESBLOQUEO_ENTRENADOR: int   = 4   # Regional III — fin de Provincial
+const COSTE_FICHAS_DESBLOQUEO_ENTRENADOR: float = 2500.0
+const COSTE_TOKEN_DESBLOQUEO_ENTRENADOR: int    = 1
+
+const ENTRENADOR_BONUS_OVR_POR_NIVEL: float  = 0.5   # máx +25 en nivel 50
+const ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL: float = 0.01  # +1%/nivel, máx +50%
+
+# ─────────────────────────────────────────
 #  EQUIPO Y LIGA
 # ─────────────────────────────────────────
 var overall_equipo: int = 45
@@ -126,23 +158,49 @@ var partidos_totales: int         = 0
 # ─────────────────────────────────────────
 #  CONFIGURACIÓN DE DIVISIONES
 # ─────────────────────────────────────────
+# Bloque 4.75/5 — 21 divisiones (7 tiers × 3 sub-niveles: III/II/I).
+# "equipos" es el TOTAL de equipos en la división (incluido tú); los
+# rivales generados son equipos-1. Bandas de OVR consecutivas y SIN
+# solape (a petición expresa: el tope de una es el suelo-1 de la
+# siguiente), sobre el rango 45-150 que cubre overall_equipo (hasta 120)
+# + Entrenador a tope (+25) = 145, con margen para el redondeo.
 const CONFIG_DIVISIONES: Array = [
-	{"equipos":  6, "ovr_min": 48, "ovr_max": 52},
-	{"equipos":  6, "ovr_min": 51, "ovr_max": 55},
-	{"equipos":  6, "ovr_min": 54, "ovr_max": 58},
-	{"equipos":  8, "ovr_min": 57, "ovr_max": 61},
-	{"equipos":  8, "ovr_min": 60, "ovr_max": 64},
-	{"equipos":  8, "ovr_min": 63, "ovr_max": 67},
-	{"equipos": 10, "ovr_min": 66, "ovr_max": 70},
-	{"equipos": 10, "ovr_min": 69, "ovr_max": 73},
-	{"equipos": 10, "ovr_min": 72, "ovr_max": 76},
-	{"equipos": 12, "ovr_min": 75, "ovr_max": 79},
-	{"equipos": 12, "ovr_min": 78, "ovr_max": 82},
-	{"equipos": 12, "ovr_min": 81, "ovr_max": 85},
-	{"equipos": 14, "ovr_min": 84, "ovr_max": 88},
-	{"equipos": 14, "ovr_min": 87, "ovr_max": 91},
-	{"equipos": 14, "ovr_min": 90, "ovr_max": 95},
+	{"equipos":  6, "ovr_min":  45, "ovr_max":  49},  # Provincial III
+	{"equipos":  6, "ovr_min":  50, "ovr_max":  54},  # Provincial II
+	{"equipos":  6, "ovr_min":  55, "ovr_max":  59},  # Provincial I
+	{"equipos":  6, "ovr_min":  60, "ovr_max":  64},  # Regional III
+	{"equipos":  6, "ovr_min":  65, "ovr_max":  69},  # Regional II
+	{"equipos":  6, "ovr_min":  70, "ovr_max":  74},  # Regional I
+	{"equipos":  8, "ovr_min":  75, "ovr_max":  79},  # 3ª Federación III
+	{"equipos":  8, "ovr_min":  80, "ovr_max":  84},  # 3ª Federación II
+	{"equipos":  8, "ovr_min":  85, "ovr_max":  89},  # 3ª Federación I
+	{"equipos": 10, "ovr_min":  90, "ovr_max":  94},  # 2ª Federación III
+	{"equipos": 10, "ovr_min":  95, "ovr_max":  99},  # 2ª Federación II
+	{"equipos": 10, "ovr_min": 100, "ovr_max": 104},  # 2ª Federación I
+	{"equipos": 12, "ovr_min": 105, "ovr_max": 109},  # 1ª Federación III
+	{"equipos": 12, "ovr_min": 110, "ovr_max": 114},  # 1ª Federación II
+	{"equipos": 12, "ovr_min": 115, "ovr_max": 119},  # 1ª Federación I
+	{"equipos": 18, "ovr_min": 120, "ovr_max": 124},  # 2ª División III
+	{"equipos": 18, "ovr_min": 125, "ovr_max": 129},  # 2ª División II
+	{"equipos": 18, "ovr_min": 130, "ovr_max": 134},  # 2ª División I
+	{"equipos": 20, "ovr_min": 135, "ovr_max": 139},  # 1ª División III
+	{"equipos": 20, "ovr_min": 140, "ovr_max": 144},  # 1ª División II
+	{"equipos": 20, "ovr_min": 145, "ovr_max": 149},  # 1ª División I
 ]
+
+const NOMBRES_TIERS_DIVISION: Array = [
+	"Provincial", "Regional", "Tercera Federación", "Segunda Federación",
+	"Primera Federación", "Segunda División", "Primera División"
+]
+
+# Tokens al cruzar de un TIER al siguiente (ascenso de sub-nivel "I" al
+# "III" del tier de arriba). Índice = tier de origen (0 = Provincial→
+# Regional, 5 = Segunda División→Primera División). El salto final,
+# ganar estando ya en Primera División I, se trata aparte como "campeón
+# absoluto" (ver _calcular_fin_temporada).
+const TABLA_TOKENS_ASCENSO_TIER: Array = [1, 1, 2, 2, 3, 5]
+const TOKENS_CAMPEON_ABSOLUTO: int = 10
+const NIVEL_DIVISION_MAXIMO: int = 21
 
 # Recompensas por partido — 21 entradas (7 tiers × 3 sub-niveles del
 # Bloque 5). El juego actual solo llega a nivel_division 15 (5 tiers),
@@ -220,6 +278,27 @@ const NOMBRES_JUGADORES: Array = [
 var mercado_premium: Array               = []
 const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
 
+# Rareza del Mercado Premium (Bloque 4.75). Cada rareza da un bono de
+# overall FIJO que se suma al overall ya sorteado del jugador, ANTES de
+# calcular el precio — así el precio ya sale más caro solo por ser más
+# fuerte, sin necesitar un multiplicador de precio aparte. La rareza se
+# guarda para siempre en el jugador (para logros futuros de plantilla).
+const CONFIG_RAREZA: Array = [
+	{"nombre": "Normal",    "probabilidad": 0.70, "bono_overall": 0},
+	{"nombre": "Destacado", "probabilidad": 0.25, "bono_overall": 3},
+	{"nombre": "Estrella",  "probabilidad": 0.05, "bono_overall": 7},
+]
+
+# Sortea una rareza según CONFIG_RAREZA y devuelve su índice.
+func _sortear_rareza() -> int:
+	var tirada: float    = randf()
+	var acumulado: float = 0.0
+	for i in CONFIG_RAREZA.size():
+		acumulado += CONFIG_RAREZA[i]["probabilidad"]
+		if tirada < acumulado:
+			return i
+	return CONFIG_RAREZA.size() - 1  # por redondeos, cae aquí como último recurso
+
 var tiempo_ultima_rotacion_premium: float          = 0.0
 const ROTACION_MERCADO_PREMIUM_SEGUNDOS: int       = 12 * 3600
 
@@ -228,10 +307,39 @@ const COSTE_ROTACION_TRAMO_2: int = 3
 const COSTE_ROTACION_TRAMO_3: int = 2
 const COSTE_ROTACION_TRAMO_4: int = 1
 
-# Overall "futuro" del Bloque 4.75 (rango real 45-120). overall_equipo
-# sigue topado en 99 con min() hasta que ese bloque se implemente, pero
-# el mercado premium ya genera jugadores pensando en el rango completo.
-const OVERALL_MAXIMO_FUTURO: int = 120
+# Bloque 4.75/5 — Overall ampliado y Entrenador.
+# overall_equipo (lo que compras en el mercado) tiene su propio tope,
+# separado del bono del Entrenador: así cada fuente de progreso tiene
+# su propio límite y no se pisan entre sí.
+const OVERALL_MAXIMO_EQUIPO: int = 120   # tope de overall_equipo (solo fichajes)
+const OVERALL_MAXIMO_FUTURO: int = 120   # alias legado, mismo valor — no eliminado para no romper referencias
+const OVERALL_MAXIMO_TOTAL: int  = 145   # overall_equipo (120) + Entrenador a tope (+25)
+
+# ─────────────────────────────────────────
+#  REBALANCE ECONÓMICO — penalización por infrainversión en Estadio
+#  (Bloque post-v0.6.0, Bloque 1)
+# ─────────────────────────────────────────
+# Curva de referencia: producción "esperada" si se invierte en Estadio a
+# un ritmo razonable según la división actual. Punto de partida a
+# calibrar jugando, no es un número cerrado.
+const REFERENCIA_PRODUCCION_BASE: float      = 5.0
+const REFERENCIA_PRODUCCION_EXPONENTE: float = 1.20
+const TOPE_PENALIZACION_MERCADO: float       = 3.0
+
+# Peso de la producción actual en la recompensa de partido (Opción B).
+const PESO_PRODUCCION_PARTIDO: float = 5.0
+
+func _produccion_referencia(nivel_div: int) -> float:
+	return REFERENCIA_PRODUCCION_BASE * pow(REFERENCIA_PRODUCCION_EXPONENTE, nivel_div - 1)
+
+# Cuanto más floja sea tu fichas_por_segundo respecto a la referencia de
+# tu división actual, más caro sale el Mercado (hasta 3x). Si igualas o
+# superas la referencia, no hay penalización (multiplicador = 1.0) ni
+# tampoco descuento por invertir de más.
+func _calcular_multiplicador_infrainversion() -> float:
+	var referencia: float = _produccion_referencia(nivel_division)
+	var ratio: float       = clamp(fichas_por_segundo / referencia, 0.0, 1.0)
+	return lerp(TOPE_PENALIZACION_MERCADO, 1.0, ratio)
 
 # ─────────────────────────────────────────
 #  VÍDEOS RECOMPENSADOS (Bloque 3 — backend)
@@ -267,6 +375,13 @@ const HITOS_VIDEOS: Array = [
 # fichar_jugador_premium() no llevaban la cuenta de cuántos jugadores se
 # habían comprado en total, así que lo añadimos aquí.
 var jugadores_fichados_total: int = 0
+
+# Contadores de por vida por rareza (Bloque 4.75) — ver nota de diseño
+# junto a fichar_jugador_premium() sobre por qué son contadores y no un
+# roster completo.
+var jugadores_normal_fichados_total: int    = 0
+var jugadores_destacado_fichados_total: int = 0
+var jugadores_estrella_fichados_total: int  = 0
 
 # Login diario
 var fecha_ultimo_login: String = ""
@@ -413,7 +528,13 @@ func _notification(what: int) -> void:
 
 func recalcular_produccion() -> void:
 	fichas_por_segundo = PRODUCCION_BASE
-	fichas_por_segundo += gradas_nivel      * BONUS_GRADAS
+	# Gradas: ahora son 4 edificios independientes (Norte/Sur/Este/Oeste),
+	# cada uno suma su nivel al mismo bonus por nivel que tenía la Gradas
+	# única de antes. Este/Oeste llegan más alto (tope 50) que Norte/Sur
+	# (tope 30), así que a la larga aportan más — el matiz "realista" que
+	# queríamos sin tocar la fórmula de bonus.
+	var nivel_gradas_total: int = gradas_norte_nivel + gradas_sur_nivel + gradas_este_nivel + gradas_oeste_nivel
+	fichas_por_segundo += nivel_gradas_total * BONUS_GRADAS
 	fichas_por_segundo += tienda_nivel      * BONUS_TIENDA
 	fichas_por_segundo += cafeteria_nivel   * BONUS_CAFETERIA
 	fichas_por_segundo += sala_prensa_nivel * BONUS_SALA_PRENSA
@@ -421,6 +542,12 @@ func recalcular_produccion() -> void:
 		fichas_por_segundo += palco_vip_nivel * BONUS_PALCO_VIP
 	if academia_desbloqueada:
 		fichas_por_segundo += academia_nivel  * BONUS_ACADEMIA
+
+	# Entrenador: multiplicador aplicado AL FINAL, sobre el total ya
+	# calculado con todos los edificios de arriba (no es un sumando más).
+	if entrenador_desbloqueado:
+		fichas_por_segundo *= (1.0 + entrenador_nivel * ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL)
+
 	emit_signal("produccion_actualizada", fichas_por_segundo)
 
 
@@ -639,8 +766,8 @@ func _coste_exponencial(base: int, nivel: int) -> int:
 	var niveles_en_tramo2: int  = nivel - NIVEL_TRAMO_COSTE
 	return int(coste_fin_tramo1 * pow(MULTIPLICADOR_COSTE_TRAMO2, niveles_en_tramo2))
 
-func esta_nivel_maximo(nivel: int) -> bool:
-	return nivel >= NIVEL_MAXIMO_EDIFICIO
+func esta_nivel_maximo(nivel: int, tope: int = NIVEL_MAXIMO_EDIFICIO) -> bool:
+	return nivel >= tope
 
 func formatear_numero(valor: float) -> String:
 	var abs_valor: float = abs(valor)
@@ -667,23 +794,61 @@ func _comprobar_hito_tokens(nivel: int, base: int, multiplicador: float, nombre_
 	emit_signal("tokens_actualizados", tokens)
 	emit_signal("hito_edificio_alcanzado", nombre_edificio, nivel, tokens_ganados)
 
-func coste_gradas() -> int:      return _coste_exponencial(COSTE_BASE_GRADAS,      gradas_nivel)
+func coste_gradas_norte() -> int: return _coste_exponencial(COSTE_BASE_GRADAS, gradas_norte_nivel)
+func coste_gradas_sur() -> int:   return _coste_exponencial(COSTE_BASE_GRADAS, gradas_sur_nivel)
+func coste_gradas_este() -> int:  return _coste_exponencial(COSTE_BASE_GRADAS, gradas_este_nivel)
+func coste_gradas_oeste() -> int: return _coste_exponencial(COSTE_BASE_GRADAS, gradas_oeste_nivel)
 func coste_tienda() -> int:      return _coste_exponencial(COSTE_BASE_TIENDA,      tienda_nivel)
 func coste_cafeteria() -> int:   return _coste_exponencial(COSTE_BASE_CAFETERIA,   cafeteria_nivel)
 func coste_sala_prensa() -> int: return _coste_exponencial(COSTE_BASE_SALA_PRENSA, sala_prensa_nivel)
 func coste_palco_vip() -> int:   return _coste_exponencial(COSTE_BASE_PALCO_VIP,   palco_vip_nivel)
 func coste_academia() -> int:    return _coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel)
+func coste_entrenador() -> int:  return _coste_exponencial(COSTE_BASE_ENTRENADOR,  entrenador_nivel)
 
-func mejorar_gradas() -> bool:
-	if esta_nivel_maximo(gradas_nivel):
-		return false
-	if gastar_fichas(coste_gradas()):
-		gradas_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Gradas", gradas_nivel)
-		_comprobar_logros_estadio()
-		return true
-	return false
+# Función genérica compartida por las 4 gradas, para no repetir 4 veces
+# el mismo cuerpo con solo el nombre de la variable cambiado.
+func _mejorar_grada(nivel_actual: int, coste: int, tope: int) -> int:
+	if esta_nivel_maximo(nivel_actual, tope):
+		return -1
+	if gastar_fichas(coste):
+		return nivel_actual + 1
+	return -1
+
+func mejorar_gradas_norte() -> bool:
+	var nuevo: int = _mejorar_grada(gradas_norte_nivel, coste_gradas_norte(), NIVEL_MAXIMO_GRADAS_FONDO)
+	if nuevo < 0: return false
+	gradas_norte_nivel = nuevo
+	recalcular_produccion()
+	emit_signal("estadio_mejorado", "Gradas Norte", gradas_norte_nivel)
+	_comprobar_logros_estadio()
+	return true
+
+func mejorar_gradas_sur() -> bool:
+	var nuevo: int = _mejorar_grada(gradas_sur_nivel, coste_gradas_sur(), NIVEL_MAXIMO_GRADAS_FONDO)
+	if nuevo < 0: return false
+	gradas_sur_nivel = nuevo
+	recalcular_produccion()
+	emit_signal("estadio_mejorado", "Gradas Sur", gradas_sur_nivel)
+	_comprobar_logros_estadio()
+	return true
+
+func mejorar_gradas_este() -> bool:
+	var nuevo: int = _mejorar_grada(gradas_este_nivel, coste_gradas_este(), NIVEL_MAXIMO_GRADAS_LATERAL)
+	if nuevo < 0: return false
+	gradas_este_nivel = nuevo
+	recalcular_produccion()
+	emit_signal("estadio_mejorado", "Gradas Este", gradas_este_nivel)
+	_comprobar_logros_estadio()
+	return true
+
+func mejorar_gradas_oeste() -> bool:
+	var nuevo: int = _mejorar_grada(gradas_oeste_nivel, coste_gradas_oeste(), NIVEL_MAXIMO_GRADAS_LATERAL)
+	if nuevo < 0: return false
+	gradas_oeste_nivel = nuevo
+	recalcular_produccion()
+	emit_signal("estadio_mejorado", "Gradas Oeste", gradas_oeste_nivel)
+	_comprobar_logros_estadio()
+	return true
 
 func mejorar_tienda() -> bool:
 	if esta_nivel_maximo(tienda_nivel):
@@ -768,13 +933,71 @@ func mejorar_academia() -> bool:
 
 
 # ─────────────────────────────────────────
+#  ENTRENADOR
+# ─────────────────────────────────────────
+# A diferencia de Palco VIP/Academia, aquí hay DOS condiciones antes de
+# poder desbloquear: haber llegado a la división de desbloqueo (progreso)
+# Y tener fichas+tokens suficientes (precio). La UI usa esta función para
+# saber si debe mostrar "aún bloqueado por división" o ya el botón de pago.
+func entrenador_desbloqueable_por_division() -> bool:
+	return nivel_division >= DIVISION_DESBLOQUEO_ENTRENADOR
+
+func desbloquear_entrenador() -> bool:
+	if entrenador_desbloqueado:
+		return false
+	if not entrenador_desbloqueable_por_division():
+		return false
+	if tokens < COSTE_TOKEN_DESBLOQUEO_ENTRENADOR:
+		return false
+	if fichas < COSTE_FICHAS_DESBLOQUEO_ENTRENADOR:
+		return false
+
+	tokens -= COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+	emit_signal("tokens_actualizados", tokens)
+	if not gastar_fichas(COSTE_FICHAS_DESBLOQUEO_ENTRENADOR):
+		# Rollback de seguridad, igual que en fichar_jugador_premium().
+		tokens += COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		emit_signal("tokens_actualizados", tokens)
+		return false
+
+	entrenador_desbloqueado = true
+	recalcular_produccion()
+	emit_signal("overall_actualizado", overall_total())
+	emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
+	return true
+
+func mejorar_entrenador() -> bool:
+	if not entrenador_desbloqueado:
+		return false
+	if esta_nivel_maximo(entrenador_nivel):
+		return false
+	if gastar_fichas(coste_entrenador()):
+		entrenador_nivel += 1
+		recalcular_produccion()
+		emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
+		emit_signal("overall_actualizado", overall_total())
+		_comprobar_logros_estadio()
+		return true
+	return false
+
+# Overall real del equipo en el terreno de juego: fichajes + bono del
+# Entrenador. Se usa en simulación de partidos e IA de rivales; NO se usa
+# para el precio del Mercado Normal ni el umbral del Mercado Premium (esos
+# siguen mirando solo overall_equipo, ver diseño del bloque).
+func overall_total() -> int:
+	var bono_entrenador: int = int(entrenador_nivel * ENTRENADOR_BONUS_OVR_POR_NIVEL) if entrenador_desbloqueado else 0
+	return clamp(overall_equipo + bono_entrenador, 45, OVERALL_MAXIMO_TOTAL)
+
+
+# ─────────────────────────────────────────
 #  DIVISIONES
 # ─────────────────────────────────────────
 func get_nombre_division() -> String:
-	var div_num: int = 5 - ((nivel_division - 1) / 3)
-	var sub_idx: int = (nivel_division - 1) % 3
-	var sub_nombres  = ["III", "II", "I"]
-	return "División %d·%s" % [div_num, sub_nombres[sub_idx]]
+	var idx: int      = nivel_division - 1
+	var tier_idx: int = idx / 3
+	var sub_idx: int  = idx % 3
+	var sub_nombres   = ["III", "II", "I"]
+	return "%s · %s" % [NOMBRES_TIERS_DIVISION[tier_idx], sub_nombres[sub_idx]]
 
 # Recompensa de fichas por partido, según la división actual (ver
 # CONFIG_RECOMPENSAS_PARTIDO más arriba). clamp() evita salirse del
@@ -817,21 +1040,38 @@ func _calcular_fin_temporada() -> void:
 	var tokens_ganados: int  = 0
 	var resultado_temporada: String = "permanencia"
 
-	if posicion == 1 and nivel_division < 15:
-		resultado_temporada        = "campeon"
-		nivel_division             += 1
-		fichas_bonus               = 150.0 * pow(1.6, nivel_division - 1)
+	if posicion == 1 and nivel_division < NIVEL_DIVISION_MAXIMO:
+		resultado_temporada = "campeon"
+
+		# Antes de subir, miramos si estabas en el "I" de tu tier: si es
+		# así, este ascenso cruza de tier (da tokens); si no, es un
+		# ascenso de sub-nivel dentro del mismo tier (solo fichas).
+		var idx_antes: int      = nivel_division - 1
+		var tier_antes: int     = idx_antes / 3
+		var sub_antes: int      = idx_antes % 3
+		var era_tope_de_tier: bool = (sub_antes == 2)
+
+		nivel_division += 1
+		# Recalibrado para 21 niveles (antes 1.6^14 con 15 niveles ya era
+		# grande; con 21 niveles 1.6^20 se dispara demasiado).
+		fichas_bonus = 150.0 * pow(1.35, nivel_division - 1)
 		añadir_fichas(fichas_bonus)
-		tokens_ganados             += 1
-		tokens                     += tokens_ganados
-		emit_signal("tokens_actualizados", tokens)
+
+		if era_tope_de_tier and tier_antes < TABLA_TOKENS_ASCENSO_TIER.size():
+			tokens_ganados = TABLA_TOKENS_ASCENSO_TIER[tier_antes]
+			tokens        += tokens_ganados
+			emit_signal("tokens_actualizados", tokens)
+
 		ascensos_totales           += 1
 		trofeos                    += 1
 		mejor_division_alcanzada    = max(mejor_division_alcanzada, nivel_division)
 		_comprobar_logros_ascensos()
 		_comprobar_logros_trofeos()
-	elif posicion == 1 and nivel_division == 15:
+	elif posicion == 1 and nivel_division == NIVEL_DIVISION_MAXIMO:
 		resultado_temporada = "campeon_tope"
+		tokens_ganados       = TOKENS_CAMPEON_ABSOLUTO
+		tokens              += tokens_ganados
+		emit_signal("tokens_actualizados", tokens)
 		trofeos             += 1
 		_comprobar_logros_trofeos()
 	elif posicion == total and nivel_division > 1:
@@ -883,6 +1123,10 @@ func _fichas_por_temporada_division(nivel_div: int) -> float:
 # de la economía. El multiplicador tiene un suelo de 0.3 para que un
 # jugador algo peor que tu overall actual no salga gratis ni a precio
 # negativo — sigue costando algo, solo que menos.
+# Bloque 1 (rebalance post-v0.6.0): se añade _calcular_multiplicador_
+# infrainversion() al final, que encarece el precio en fichas hasta 3x
+# si la producción de Estadio va por detrás de la referencia esperada
+# para la división actual.
 func _calcular_precio_mercado_normal(overall_jugador: int) -> int:
 	var fichas_temporada: float = _fichas_por_temporada_division(nivel_division)
 	var coste_base: float       = fichas_temporada * 3.0
@@ -891,7 +1135,10 @@ func _calcular_precio_mercado_normal(overall_jugador: int) -> int:
 	var multiplicador: float = 1.0 + diferencia * 0.15
 	multiplicador = max(multiplicador, 0.3)
 
-	return max(10, int(round(coste_base * multiplicador)))
+	var precio: float = coste_base * multiplicador
+	precio *= _calcular_multiplicador_infrainversion()
+
+	return max(10, int(round(precio)))
 
 func generar_mercado() -> void:
 	mercado_jugadores.clear()
@@ -916,12 +1163,12 @@ func fichar_jugador(indice: int) -> bool:
 	if not gastar_fichas(jugador["precio"]):
 		return false
 	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 5.0))
-	overall_equipo  = min(99, overall_equipo + mejora)
+	overall_equipo  = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + mejora)
 	mercado_jugadores.remove_at(indice)
 	jugadores_fichados_total += 1
 	_comprobar_logros_fichajes()
 	emit_signal("mercado_actualizado")
-	emit_signal("overall_actualizado", overall_equipo)
+	emit_signal("overall_actualizado", overall_total())
 	return true
 
 func segundos_para_rotacion() -> int:
@@ -987,10 +1234,16 @@ func _calcular_tokens_premium(overall_equipo_actual: int) -> int:
 # Precio en fichas: exponencial según el overall del jugador (crece con
 # el rango 45-120 del Bloque 4.75) más un extra cuadrático según la
 # mejora concreta que aporta. Constantes tunables para balance.
+# Bloque 1 (rebalance post-v0.6.0): mismo multiplicador de infrainversión
+# que el Mercado Normal, aplicado solo al precio en fichas — el precio en
+# tokens (_calcular_tokens_premium) NO se toca, ya tiene su propio freno
+# por umbral de overall.
 func _calcular_precio_fichas_premium(overall_jugador: int, mejora: int) -> int:
 	var base_exponencial: float = 250.0 * pow(1.05, overall_jugador - 45)
 	var extra_por_mejora: float = mejora * mejora * 25.0
-	return int(round(base_exponencial + extra_por_mejora))
+	var precio: float           = base_exponencial + extra_por_mejora
+	precio *= _calcular_multiplicador_infrainversion()
+	return int(round(precio))
 
 func _verificar_rotacion_mercado_premium() -> void:
 	var ahora:        float = Time.get_unix_time_from_system()
@@ -1009,7 +1262,15 @@ func generar_mercado_premium() -> void:
 			diferencia       = 1
 			overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_equipo + diferencia)
 
-		var mejora: int         = max(2, int(diferencia / 3.0))
+		# Rareza: se sortea y su bono se suma al overall ANTES de calcular
+		# nada más (mejora y precio ya salen calculados sobre el overall
+		# final, más alto si ha tocado Destacado/Estrella).
+		var indice_rareza: int    = _sortear_rareza()
+		var config_rareza: Dictionary = CONFIG_RAREZA[indice_rareza]
+		overall_jugador += config_rareza["bono_overall"]
+		overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_jugador)
+
+		var mejora: int         = max(2, int(diferencia / 3.0)) + config_rareza["bono_overall"]
 		var precio_tokens: int  = _calcular_tokens_premium(overall_equipo)
 		var precio_fichas: int  = _calcular_precio_fichas_premium(overall_jugador, mejora)
 
@@ -1019,6 +1280,7 @@ func generar_mercado_premium() -> void:
 			"mejora":        mejora,
 			"precio_tokens": precio_tokens,
 			"precio_fichas": precio_fichas,
+			"rareza":        config_rareza["nombre"],
 		})
 	tiempo_ultima_rotacion_premium = Time.get_unix_time_from_system()
 	emit_signal("mercado_premium_actualizado")
@@ -1040,12 +1302,25 @@ func fichar_jugador_premium(indice: int) -> bool:
 		emit_signal("tokens_actualizados", tokens)
 		return false
 
-	overall_equipo = min(99, overall_equipo + jugador["mejora"])
+	overall_equipo = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + jugador["mejora"])
+
+	# NOTA DE DISEÑO: el juego no guarda una plantilla real de jugadores
+	# fichados (solo el agregado overall_equipo), así que "guardar la
+	# rareza por jugador" se traduce en contadores de por vida por rareza,
+	# no en una lista de jugadores — no hay dónde más guardarla sin crear
+	# un sistema de roster completo, que no estaba en el diseño de este
+	# bloque. Esto ya es suficiente para futuros logros tipo "ficha 5
+	# jugadores Estrella".
+	match jugador.get("rareza", "Normal"):
+		"Estrella":  jugadores_estrella_fichados_total  += 1
+		"Destacado": jugadores_destacado_fichados_total += 1
+		_:           jugadores_normal_fichados_total    += 1
+
 	mercado_premium.remove_at(indice)
 	jugadores_fichados_total += 1
 	_comprobar_logros_fichajes()
 	emit_signal("mercado_premium_actualizado")
-	emit_signal("overall_actualizado", overall_equipo)
+	emit_signal("overall_actualizado", overall_total())
 	return true
 
 func segundos_para_rotacion_premium() -> int:
@@ -1169,7 +1444,11 @@ func _comprobar_logros_login() -> void:
 	_comprobar_hitos("login", racha_login_maxima, HITOS_LOGIN, hitos_login_disponibles, hitos_login_reclamados)
 
 func _comprobar_logros_estadio() -> void:
-	var niveles: Array = [gradas_nivel, tienda_nivel, cafeteria_nivel, sala_prensa_nivel, palco_vip_nivel, academia_nivel]
+	var niveles: Array = [
+		gradas_norte_nivel, gradas_sur_nivel, gradas_este_nivel, gradas_oeste_nivel,
+		tienda_nivel, cafeteria_nivel, sala_prensa_nivel, palco_vip_nivel, academia_nivel,
+		entrenador_nivel,
+	]
 	var nivel_max: int  = niveles.max()
 	_comprobar_hitos("estadio", nivel_max, HITOS_ESTADIO, hitos_estadio_disponibles, hitos_estadio_reclamados)
 
@@ -1248,7 +1527,7 @@ func simular_partido() -> Dictionary:
 		return {"error": "temporada_terminada"}
 
 	var rival         = rivales[jornada_actual]
-	var diferencia    = overall_equipo - rival["overall"]
+	var diferencia    = overall_total() - rival["overall"]
 	var prob_victoria = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
 	var tirada        = randf()
 	var resultado_texto: String
@@ -1296,7 +1575,11 @@ func simular_partido() -> Dictionary:
 	if jornada_actual >= rivales.size():
 		_calcular_fin_temporada()
 
-	var recompensa: float = _obtener_recompensa_partido(resultado_texto)
+	# Bloque 1 (rebalance post-v0.6.0, Opción B): la recompensa fija de
+	# tabla ahora suma un extra ligado a la producción actual del Estadio,
+	# para que invertir en Estadio también se note en lo que se gana
+	# jugando, no solo en el idle pasivo.
+	var recompensa: float = _obtener_recompensa_partido(resultado_texto) + fichas_por_segundo * PESO_PRODUCCION_PARTIDO
 	añadir_fichas(recompensa)
 
 	var resultado = {
@@ -1375,11 +1658,18 @@ const RUTA_GUARDADO = "user://savegame.json"
 func guardar() -> void:
 	var datos = {
 		"fichas": fichas, "tokens": tokens,
-		"gradas_nivel": gradas_nivel, "tienda_nivel": tienda_nivel,
+		"gradas_norte_nivel": gradas_norte_nivel, "gradas_sur_nivel": gradas_sur_nivel,
+		"gradas_este_nivel": gradas_este_nivel,   "gradas_oeste_nivel": gradas_oeste_nivel,
+		"tienda_nivel": tienda_nivel,
 		"cafeteria_nivel": cafeteria_nivel, "sala_prensa_nivel": sala_prensa_nivel,
 		"palco_vip_nivel": palco_vip_nivel, "academia_nivel": academia_nivel,
 		"palco_vip_desbloqueado": palco_vip_desbloqueado,
 		"academia_desbloqueada": academia_desbloqueada,
+		"entrenador_nivel": entrenador_nivel,
+		"entrenador_desbloqueado": entrenador_desbloqueado,
+		"jugadores_normal_fichados_total":    jugadores_normal_fichados_total,
+		"jugadores_destacado_fichados_total": jugadores_destacado_fichados_total,
+		"jugadores_estrella_fichados_total":  jugadores_estrella_fichados_total,
 		"overall_equipo": overall_equipo, "nivel_division": nivel_division,
 		"temporada": temporada, "jornada_actual": jornada_actual,
 		"puntos": puntos, "partidos_ganados": partidos_ganados,
@@ -1452,7 +1742,10 @@ func cargar() -> void:
 
 	fichas                          = datos.get("fichas", 0.0)
 	tokens                          = datos.get("tokens", 0)
-	gradas_nivel                    = datos.get("gradas_nivel", 1)
+	gradas_norte_nivel              = datos.get("gradas_norte_nivel", 1)
+	gradas_sur_nivel                = datos.get("gradas_sur_nivel", 1)
+	gradas_este_nivel               = datos.get("gradas_este_nivel", 1)
+	gradas_oeste_nivel              = datos.get("gradas_oeste_nivel", 1)
 	tienda_nivel                    = datos.get("tienda_nivel", 1)
 	cafeteria_nivel                 = datos.get("cafeteria_nivel", 1)
 	sala_prensa_nivel               = datos.get("sala_prensa_nivel", 1)
@@ -1460,6 +1753,11 @@ func cargar() -> void:
 	academia_nivel                  = datos.get("academia_nivel", 1)
 	palco_vip_desbloqueado          = datos.get("palco_vip_desbloqueado", false)
 	academia_desbloqueada           = datos.get("academia_desbloqueada", false)
+	entrenador_nivel                = datos.get("entrenador_nivel", 1)
+	entrenador_desbloqueado         = datos.get("entrenador_desbloqueado", false)
+	jugadores_normal_fichados_total    = datos.get("jugadores_normal_fichados_total", 0)
+	jugadores_destacado_fichados_total = datos.get("jugadores_destacado_fichados_total", 0)
+	jugadores_estrella_fichados_total  = datos.get("jugadores_estrella_fichados_total", 0)
 	overall_equipo                  = datos.get("overall_equipo", 45)
 	nivel_division                  = datos.get("nivel_division", 1)
 	temporada                       = datos.get("temporada", 1)

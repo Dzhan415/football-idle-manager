@@ -202,7 +202,7 @@ func _construir_tabla(tabla: Array) -> void:
 	# PUNTO 8 — Solo consideramos "zona de ascenso/descenso" si esa división
 	# realmente permite subir/bajar (igual que ya hace _calcular_fin_temporada
 	# en GameManager.gd).
-	var zona_ascenso_activa: bool  = GameManager.nivel_division < 15
+	var zona_ascenso_activa: bool  = GameManager.nivel_division < GameManager.NIVEL_DIVISION_MAXIMO
 	var zona_descenso_activa: bool = GameManager.nivel_division > 1
 
 	# Filas de equipos

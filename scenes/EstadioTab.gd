@@ -12,15 +12,32 @@ func _ready() -> void:
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
 	GameManager.estadio_mejorado.connect(func(_e, _n): _construir_edificios())
 	GameManager.hito_edificio_alcanzado.connect(_on_hito_edificio_alcanzado)
+	# El Entrenador se desbloquea por división (no por edificio), así que
+	# necesita reconstruirse también al terminar cada temporada, que es
+	# cuando puedes ascender/descender de división — si no, la tarjeta se
+	# queda con el estado de la división anterior hasta que mejores algo.
+	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _tk, _r): _construir_edificios())
 	_construir_edificios()
 
 func _construir_edificios() -> void:
 	for child in edificios_container.get_children():
 		child.queue_free()
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas", GameManager.gradas_nivel,
-		GameManager.gradas_nivel * GameManager.BONUS_GRADAS,
-		GameManager.coste_gradas(), "gradas")
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Norte", GameManager.gradas_norte_nivel,
+		GameManager.gradas_norte_nivel * GameManager.BONUS_GRADAS,
+		GameManager.coste_gradas_norte(), "gradas_norte", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
+
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Sur", GameManager.gradas_sur_nivel,
+		GameManager.gradas_sur_nivel * GameManager.BONUS_GRADAS,
+		GameManager.coste_gradas_sur(), "gradas_sur", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
+
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Este", GameManager.gradas_este_nivel,
+		GameManager.gradas_este_nivel * GameManager.BONUS_GRADAS,
+		GameManager.coste_gradas_este(), "gradas_este", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
+
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Oeste", GameManager.gradas_oeste_nivel,
+		GameManager.gradas_oeste_nivel * GameManager.BONUS_GRADAS,
+		GameManager.coste_gradas_oeste(), "gradas_oeste", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
 
 	_tarjeta_fichas("res://assets/images/icons_tienda.png", "Tienda", GameManager.tienda_nivel,
 		GameManager.tienda_nivel * GameManager.BONUS_TIENDA,
@@ -48,6 +65,8 @@ func _construir_edificios() -> void:
 		GameManager.coste_academia(),
 		GameManager.COSTE_TOKEN_ACADEMIA, "academia")
 
+	_tarjeta_entrenador()
+
 
 func _crear_icono(ruta: String) -> TextureRect:
 	var icon = TextureRect.new()
@@ -72,7 +91,7 @@ func _crear_icono_token(tamano: Vector2) -> TextureRect:
 	return icon
 
 
-func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion: float, coste: int, id: String) -> void:
+func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion: float, coste: int, id: String, tope: int = GameManager.NIVEL_MAXIMO_EDIFICIO) -> void:
 	var panel = PanelContainer.new()
 	var hbox  = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 10)
@@ -82,7 +101,7 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 	var vbox = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var al_maximo: bool = GameManager.esta_nivel_maximo(nivel)
+	var al_maximo: bool = GameManager.esta_nivel_maximo(nivel, tope)
 
 	var titulo = Label.new()
 	if al_maximo:
@@ -185,6 +204,80 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 	edificios_container.add_child(panel)
 
 
+# Tarjeta especial del Entrenador — 3 estados posibles:
+#  1) Bloqueado por división: todavía no has llegado a Regional III.
+#     Se muestra gris con el requisito, sin ningún botón pulsable.
+#  2) Desbloqueable: ya llegaste a la división, pero no lo has pagado
+#     todavía. Botón "Desbloquear" con coste en fichas + tokens.
+#  3) Normal: ya desbloqueado, tarjeta de mejora como cualquier otra.
+func _tarjeta_entrenador() -> void:
+	if GameManager.entrenador_desbloqueado:
+		_tarjeta_fichas("res://assets/images/icons_entrenador.png", "Entrenador",
+			GameManager.entrenador_nivel,
+			GameManager.entrenador_nivel * GameManager.ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL * 100.0,
+			GameManager.coste_entrenador(), "entrenador")
+		return
+
+	var panel = PanelContainer.new()
+	var hbox  = HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+
+	var icon = _crear_icono("res://assets/images/icons_entrenador.png")
+	icon.modulate = Color(0.6, 0.6, 0.6)
+	hbox.add_child(icon)
+
+	var vbox = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var btn = Button.new()
+	btn.custom_minimum_size = Vector2(130, 0)
+
+	if not GameManager.entrenador_desbloqueable_por_division():
+		# Estado 1: bloqueado por progreso, no por precio. Sin botón —
+		# no hay nada que pulsar todavía, solo mostramos el requisito.
+		var titulo = Label.new()
+		titulo.text = "🔒 Entrenador"
+		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		vbox.add_child(titulo)
+
+		var info = Label.new()
+		info.text = "Se desbloquea en Regional III"
+		info.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		vbox.add_child(info)
+
+		btn.text     = "Bloqueado"
+		btn.disabled = true
+	else:
+		# Estado 2: ya puedes desbloquearlo, pagando fichas + tokens a la vez.
+		var titulo = Label.new()
+		titulo.text = "🔒 Entrenador"
+		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		vbox.add_child(titulo)
+
+		var info_hbox = HBoxContainer.new()
+		info_hbox.add_theme_constant_override("separation", 6)
+
+		var info_lbl = Label.new()
+		info_lbl.text = "Desbloquear: %s 💵 + 1" % GameManager.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR)
+		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
+		info_hbox.add_child(info_lbl)
+		info_hbox.add_child(_crear_icono_token(Vector2(22, 22)))
+
+		vbox.add_child(info_hbox)
+
+		btn.text     = "Desbloquear"
+		btn.disabled = (
+			GameManager.fichas < GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
+			or GameManager.tokens < GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		)
+		btn.pressed.connect(func(): GameManager.desbloquear_entrenador())
+
+	hbox.add_child(vbox)
+	hbox.add_child(btn)
+	panel.add_child(hbox)
+	edificios_container.add_child(panel)
+
+
 func _actualizar_botones() -> void:
 	# ── Filtramos solo los paneles que son tarjetas de edificio de verdad
 	# (3 hijos: icono, vbox, botón). Así, si hay una notificación de hito
@@ -196,7 +289,14 @@ func _actualizar_botones() -> void:
 			tarjetas.append(p)
 
 	var datos: Array = [
-		{"nivel": GameManager.gradas_nivel,      "coste": GameManager.coste_gradas(),      "es_token": false},
+		{"nivel": GameManager.gradas_norte_nivel, "coste": GameManager.coste_gradas_norte(),
+			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_FONDO},
+		{"nivel": GameManager.gradas_sur_nivel,   "coste": GameManager.coste_gradas_sur(),
+			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_FONDO},
+		{"nivel": GameManager.gradas_este_nivel,  "coste": GameManager.coste_gradas_este(),
+			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_LATERAL},
+		{"nivel": GameManager.gradas_oeste_nivel, "coste": GameManager.coste_gradas_oeste(),
+			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_LATERAL},
 		{"nivel": GameManager.tienda_nivel,      "coste": GameManager.coste_tienda(),      "es_token": false},
 		{"nivel": GameManager.cafeteria_nivel,   "coste": GameManager.coste_cafeteria(),   "es_token": false},
 		{"nivel": GameManager.sala_prensa_nivel, "coste": GameManager.coste_sala_prensa(), "es_token": false},
@@ -213,22 +313,62 @@ func _actualizar_botones() -> void:
 		if not btn is Button:
 			continue
 		var d = datos[i]
+		var tope: int = d.get("tope", GameManager.NIVEL_MAXIMO_EDIFICIO)
 		if d["es_token"] and not d["desbloqueado"]:
 			btn.disabled = GameManager.tokens < d["coste_tokens"]
-		elif GameManager.esta_nivel_maximo(d["nivel"]):
+		elif GameManager.esta_nivel_maximo(d["nivel"], tope):
 			btn.disabled = true
 		else:
 			btn.disabled = GameManager.fichas < d["coste"]
 
+	_actualizar_boton_entrenador()
+
+
+# El Entrenador queda FUERA del bucle genérico de arriba porque tiene 3
+# estados posibles en vez de 2 (bloqueado por división / desbloqueable
+# pagando fichas+tokens / mejora normal), y el de "desbloqueable" necesita
+# comprobar DOS monedas a la vez. Se actualiza aquí en cada cambio de
+# fichas o tokens (antes solo se actualizaba reconstruyendo la tarjeta
+# entera, y se quedaba con el botón "congelado" con el estado de cuando
+# se construyó — este era el bug).
+func _actualizar_boton_entrenador() -> void:
+	var hijos: Array = edificios_container.get_children()
+	if hijos.is_empty():
+		return
+	var panel = hijos[hijos.size() - 1]
+	var hbox  = panel.get_child(0)
+	if hbox.get_child_count() != 3:
+		return
+	var btn = hbox.get_child(2)
+	if not btn is Button:
+		return
+
+	if GameManager.entrenador_desbloqueado:
+		btn.disabled = (
+			GameManager.esta_nivel_maximo(GameManager.entrenador_nivel)
+			or GameManager.fichas < GameManager.coste_entrenador()
+		)
+	elif not GameManager.entrenador_desbloqueable_por_division():
+		btn.disabled = true
+	else:
+		btn.disabled = (
+			GameManager.fichas < GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
+			or GameManager.tokens < GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		)
+
 
 func _on_mejorar(id: String) -> void:
 	match id:
-		"gradas":      GameManager.mejorar_gradas()
+		"gradas_norte": GameManager.mejorar_gradas_norte()
+		"gradas_sur":   GameManager.mejorar_gradas_sur()
+		"gradas_este":  GameManager.mejorar_gradas_este()
+		"gradas_oeste": GameManager.mejorar_gradas_oeste()
 		"tienda":      GameManager.mejorar_tienda()
 		"cafeteria":   GameManager.mejorar_cafeteria()
 		"sala_prensa": GameManager.mejorar_sala_prensa()
 		"palco_vip":   GameManager.mejorar_palco_vip()
 		"academia":    GameManager.mejorar_academia()
+		"entrenador":  GameManager.mejorar_entrenador()
 
 func _on_desbloquear(id: String) -> void:
 	match id:
