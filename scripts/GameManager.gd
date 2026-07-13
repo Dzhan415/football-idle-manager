@@ -162,30 +162,34 @@ var partidos_totales: int         = 0
 # "equipos" es el TOTAL de equipos en la división (incluido tú); los
 # rivales generados son equipos-1. Bandas de OVR consecutivas y SIN
 # solape (a petición expresa: el tope de una es el suelo-1 de la
-# siguiente), sobre el rango 45-150 que cubre overall_equipo (hasta 120)
-# + Entrenador a tope (+25) = 145, con margen para el redondeo.
+# siguiente).
+# Bloque post-v0.7.0 (rebalance NG+): bandas de 8 puntos, uniformes en
+# las 21 divisiones (antes 5, luego 7 — subido a 8 para que el techo de
+# división 21 se acerque más a 200). Rango: 45 (división 1) a 212
+# (división 21), acorde al nuevo tope de overall_total() de 220 + escalado
+# por Prestigio (ver OVERALL_MAXIMO_ABSOLUTO).
 const CONFIG_DIVISIONES: Array = [
-	{"equipos":  6, "ovr_min":  45, "ovr_max":  49},  # Provincial III
-	{"equipos":  6, "ovr_min":  50, "ovr_max":  54},  # Provincial II
-	{"equipos":  6, "ovr_min":  55, "ovr_max":  59},  # Provincial I
-	{"equipos":  6, "ovr_min":  60, "ovr_max":  64},  # Regional III
-	{"equipos":  6, "ovr_min":  65, "ovr_max":  69},  # Regional II
-	{"equipos":  6, "ovr_min":  70, "ovr_max":  74},  # Regional I
-	{"equipos":  8, "ovr_min":  75, "ovr_max":  79},  # 3ª Federación III
-	{"equipos":  8, "ovr_min":  80, "ovr_max":  84},  # 3ª Federación II
-	{"equipos":  8, "ovr_min":  85, "ovr_max":  89},  # 3ª Federación I
-	{"equipos": 10, "ovr_min":  90, "ovr_max":  94},  # 2ª Federación III
-	{"equipos": 10, "ovr_min":  95, "ovr_max":  99},  # 2ª Federación II
-	{"equipos": 10, "ovr_min": 100, "ovr_max": 104},  # 2ª Federación I
-	{"equipos": 12, "ovr_min": 105, "ovr_max": 109},  # 1ª Federación III
-	{"equipos": 12, "ovr_min": 110, "ovr_max": 114},  # 1ª Federación II
-	{"equipos": 12, "ovr_min": 115, "ovr_max": 119},  # 1ª Federación I
-	{"equipos": 18, "ovr_min": 120, "ovr_max": 124},  # 2ª División III
-	{"equipos": 18, "ovr_min": 125, "ovr_max": 129},  # 2ª División II
-	{"equipos": 18, "ovr_min": 130, "ovr_max": 134},  # 2ª División I
-	{"equipos": 20, "ovr_min": 135, "ovr_max": 139},  # 1ª División III
-	{"equipos": 20, "ovr_min": 140, "ovr_max": 144},  # 1ª División II
-	{"equipos": 20, "ovr_min": 145, "ovr_max": 149},  # 1ª División I
+	{"equipos":  6, "ovr_min":  45, "ovr_max":  52},  # Provincial III
+	{"equipos":  6, "ovr_min":  53, "ovr_max":  60},  # Provincial II
+	{"equipos":  6, "ovr_min":  61, "ovr_max":  68},  # Provincial I
+	{"equipos":  6, "ovr_min":  69, "ovr_max":  76},  # Regional III
+	{"equipos":  6, "ovr_min":  77, "ovr_max":  84},  # Regional II
+	{"equipos":  6, "ovr_min":  85, "ovr_max":  92},  # Regional I
+	{"equipos":  8, "ovr_min":  93, "ovr_max": 100},  # 3ª Federación III
+	{"equipos":  8, "ovr_min": 101, "ovr_max": 108},  # 3ª Federación II
+	{"equipos":  8, "ovr_min": 109, "ovr_max": 116},  # 3ª Federación I
+	{"equipos": 10, "ovr_min": 117, "ovr_max": 124},  # 2ª Federación III
+	{"equipos": 10, "ovr_min": 125, "ovr_max": 132},  # 2ª Federación II
+	{"equipos": 10, "ovr_min": 133, "ovr_max": 140},  # 2ª Federación I
+	{"equipos": 12, "ovr_min": 141, "ovr_max": 148},  # 1ª Federación III
+	{"equipos": 12, "ovr_min": 149, "ovr_max": 156},  # 1ª Federación II
+	{"equipos": 12, "ovr_min": 157, "ovr_max": 164},  # 1ª Federación I
+	{"equipos": 18, "ovr_min": 165, "ovr_max": 172},  # 2ª División III
+	{"equipos": 18, "ovr_min": 173, "ovr_max": 180},  # 2ª División II
+	{"equipos": 18, "ovr_min": 181, "ovr_max": 188},  # 2ª División I
+	{"equipos": 20, "ovr_min": 189, "ovr_max": 196},  # 1ª División III
+	{"equipos": 20, "ovr_min": 197, "ovr_max": 204},  # 1ª División II
+	{"equipos": 20, "ovr_min": 205, "ovr_max": 212},  # 1ª División I
 ]
 
 const NOMBRES_TIERS_DIVISION: Array = [
@@ -314,7 +318,7 @@ const COSTE_ROTACION_TRAMO_4: int = 1
 const OVERALL_MAXIMO_EQUIPO: int = 120   # tope de overall_equipo (solo fichajes)
 const OVERALL_MAXIMO_FUTURO: int = 120   # alias legado, mismo valor — no eliminado para no romper referencias
 const OVERALL_MAXIMO_TOTAL: int  = 145   # alias legado (equipo+Entrenador); overall_total() ya no lo usa como tope, ver OVERALL_MAXIMO_ABSOLUTO
-const OVERALL_MAXIMO_ABSOLUTO: int = 200 # tope final entre Mercado + Entrenador + Entrenamiento de Plantilla (Bloque 3)
+const OVERALL_MAXIMO_ABSOLUTO: int = 220 # tope final entre Mercado + Entrenador + Entrenamiento de Plantilla — 8 puntos por encima del rival más duro de división 21 (212), para que con todo invertido tengas ventaja real, no solo empate
 
 # ─────────────────────────────────────────
 #  PRESTIGIO — "Legado del Club" (Bloque post-v0.6.0, Bloque 2)
@@ -324,10 +328,28 @@ const OVERALL_MAXIMO_ABSOLUTO: int = 200 # tope final entre Mercado + Entrenador
 # _calcular_fin_temporada(). El jugador decide cuándo prestigiar, nunca
 # es automático (botón manual en ClubTab.gd con ConfirmationDialog).
 var nivel_prestigio: int      = 0
-var ha_sido_campeon_max: bool = true
+var ha_sido_campeon_max: bool = false
 
 const PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL: float = 0.10  # +10% permanente/nivel, acumulable
 const TOKENS_POR_PRESTIGIO: int                   = 5
+
+# Escalado NG+: un ÚNICO número compartido entre rivales y tu propio tope,
+# para que la brecha entre ambos no se dispare en prestigios altos (a
+# petición expresa — antes se planteó 8 para rivales y 10 para el
+# jugador, pero eso ampliaría la ventaja del jugador con cada ciclo).
+const BONUS_OVR_POR_PRESTIGIO: int = 8
+
+# Los costes de Estadio y Entrenamiento de Plantilla son fijos por
+# diseño — sin este multiplicador, con la producción +10%/nivel pero los
+# costes siempre iguales, cada ciclo de Prestigio se completaría más y
+# más rápido hasta sentirse "gratis". Este freno es deliberadamente más
+# suave que el +10% de producción, para que cada ciclo siga siendo algo
+# más rápido que el anterior (recompensa real por prestigiar), sin
+# volverse trivial de golpe.
+const BONUS_COSTE_PORCENTAJE_POR_PRESTIGIO: float = 0.05
+
+func _multiplicador_coste_prestigio() -> float:
+	return 1.0 + nivel_prestigio * BONUS_COSTE_PORCENTAJE_POR_PRESTIGIO
 
 # ─────────────────────────────────────────
 #  PLANTILLA-LITE (Bloque post-v0.6.0, Bloque 3)
@@ -855,16 +877,16 @@ func _comprobar_hito_tokens(nivel: int, base: int, multiplicador: float, nombre_
 	emit_signal("tokens_actualizados", tokens)
 	emit_signal("hito_edificio_alcanzado", nombre_edificio, nivel, tokens_ganados)
 
-func coste_gradas_norte() -> int: return _coste_exponencial(COSTE_BASE_GRADAS, gradas_norte_nivel)
-func coste_gradas_sur() -> int:   return _coste_exponencial(COSTE_BASE_GRADAS, gradas_sur_nivel)
-func coste_gradas_este() -> int:  return _coste_exponencial(COSTE_BASE_GRADAS, gradas_este_nivel)
-func coste_gradas_oeste() -> int: return _coste_exponencial(COSTE_BASE_GRADAS, gradas_oeste_nivel)
-func coste_tienda() -> int:      return _coste_exponencial(COSTE_BASE_TIENDA,      tienda_nivel)
-func coste_cafeteria() -> int:   return _coste_exponencial(COSTE_BASE_CAFETERIA,   cafeteria_nivel)
-func coste_sala_prensa() -> int: return _coste_exponencial(COSTE_BASE_SALA_PRENSA, sala_prensa_nivel)
-func coste_palco_vip() -> int:   return _coste_exponencial(COSTE_BASE_PALCO_VIP,   palco_vip_nivel)
-func coste_academia() -> int:    return _coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel)
-func coste_entrenador() -> int:  return _coste_exponencial(COSTE_BASE_ENTRENADOR,  entrenador_nivel)
+func coste_gradas_norte() -> int: return int(round(_coste_exponencial(COSTE_BASE_GRADAS, gradas_norte_nivel) * _multiplicador_coste_prestigio()))
+func coste_gradas_sur() -> int:   return int(round(_coste_exponencial(COSTE_BASE_GRADAS, gradas_sur_nivel) * _multiplicador_coste_prestigio()))
+func coste_gradas_este() -> int:  return int(round(_coste_exponencial(COSTE_BASE_GRADAS, gradas_este_nivel) * _multiplicador_coste_prestigio()))
+func coste_gradas_oeste() -> int: return int(round(_coste_exponencial(COSTE_BASE_GRADAS, gradas_oeste_nivel) * _multiplicador_coste_prestigio()))
+func coste_tienda() -> int:      return int(round(_coste_exponencial(COSTE_BASE_TIENDA,      tienda_nivel) * _multiplicador_coste_prestigio()))
+func coste_cafeteria() -> int:   return int(round(_coste_exponencial(COSTE_BASE_CAFETERIA,   cafeteria_nivel) * _multiplicador_coste_prestigio()))
+func coste_sala_prensa() -> int: return int(round(_coste_exponencial(COSTE_BASE_SALA_PRENSA, sala_prensa_nivel) * _multiplicador_coste_prestigio()))
+func coste_palco_vip() -> int:   return int(round(_coste_exponencial(COSTE_BASE_PALCO_VIP,   palco_vip_nivel) * _multiplicador_coste_prestigio()))
+func coste_academia() -> int:    return int(round(_coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel) * _multiplicador_coste_prestigio()))
+func coste_entrenador() -> int:  return int(round(_coste_exponencial(COSTE_BASE_ENTRENADOR,  entrenador_nivel) * _multiplicador_coste_prestigio()))
 
 # Función genérica compartida por las 4 gradas, para no repetir 4 veces
 # el mismo cuerpo con solo el nombre de la variable cambiado.
@@ -1048,7 +1070,15 @@ func mejorar_entrenador() -> bool:
 func overall_total() -> int:
 	var bono_entrenador: int      = int(entrenador_nivel * ENTRENADOR_BONUS_OVR_POR_NIVEL) if entrenador_desbloqueado else 0
 	var bono_entrenamiento: float = _bono_entrenamiento_total()
-	return clamp(overall_equipo + bono_entrenador + int(bono_entrenamiento), 45, OVERALL_MAXIMO_ABSOLUTO)
+	return clamp(overall_equipo + bono_entrenador + int(bono_entrenamiento), 45, _tope_overall_actual())
+
+# Igual que los rivales (ver _generar_rivales()), el tope absoluto sube
+# BONUS_OVR_POR_PRESTIGIO por cada nivel de Prestigio — mismo número para
+# los dos, así el margen entre "lo más fuerte que puedes llegar a ser" y
+# "lo más fuerte que puede llegar a ser el rival" no se dispara ni se
+# cierra con el tiempo, se mantiene constante ciclo tras ciclo.
+func _tope_overall_actual() -> int:
+	return OVERALL_MAXIMO_ABSOLUTO + nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
 
 
 # ─────────────────────────────────────────
@@ -1124,7 +1154,15 @@ func prestigiar() -> bool:
 #  DIVISIONES
 # ─────────────────────────────────────────
 func get_nombre_division() -> String:
-	var idx: int      = nivel_division - 1
+	return nombre_division_por_nivel(nivel_division)
+
+# Pública para que otras pestañas (ej. Historial, al mostrar
+# "mejor_division_alcanzada") puedan formatear CUALQUIER nivel guardado,
+# no solo la división actual — sin tener que duplicar esta fórmula (y
+# sin arriesgarse a que se quede desactualizada como pasó con la fórmula
+# vieja de 15 divisiones que tenía HistorialTab.gd).
+func nombre_division_por_nivel(nivel: int) -> String:
+	var idx: int      = nivel - 1
 	var tier_idx: int = idx / 3
 	var sub_idx: int  = idx % 3
 	var sub_nombres   = ["III", "II", "I"]
@@ -1144,8 +1182,12 @@ func _obtener_recompensa_partido(resultado: String) -> float:
 func _generar_rivales() -> void:
 	var config      = CONFIG_DIVISIONES[nivel_division - 1]
 	var num_rivales = config["equipos"] - 1
-	var ovr_min     = config["ovr_min"]
-	var ovr_max     = config["ovr_max"]
+	# NG+ de Prestigio: cada nivel suma BONUS_OVR_POR_PRESTIGIO a TODAS
+	# las bandas (no solo a las divisiones altas), para que la liga entera
+	# se sienta un poco más dura en cada ciclo, no solo el tramo final.
+	var bonus_prestigio: int = nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
+	var ovr_min     = config["ovr_min"] + bonus_prestigio
+	var ovr_max     = config["ovr_max"] + bonus_prestigio
 
 	var nombres: Array = POOL_NOMBRES_CLUBES.duplicate()
 	nombres.shuffle()
@@ -1509,7 +1551,7 @@ func coste_entrenamiento_jugador(indice: int) -> int:
 	if jugador["nivel_entrenamiento"] >= NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
 		return -1
 	var base: int = _coste_base_entrenamiento(jugador.get("rareza", "Normal"))
-	return _coste_exponencial(base, jugador["nivel_entrenamiento"] + 1)
+	return int(round(_coste_exponencial(base, jugador["nivel_entrenamiento"] + 1) * _multiplicador_coste_prestigio()))
 
 func entrenar_jugador(indice: int) -> bool:
 	if indice < 0 or indice >= plantilla.size():

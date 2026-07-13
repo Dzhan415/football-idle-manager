@@ -25,6 +25,11 @@ var dialogo_confirmar: ConfirmationDialog
 var mercado_a_rotar: String = ""  # "normal" | "premium"
 
 func _ready() -> void:
+	# El texto de overall_label es ahora más largo que antes (apunta a
+	# Plantilla en vez de repetir el desglose) — autowrap evita que se
+	# corte o se salga del ancho fijo que ya tenía el Label en la escena.
+	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
 	style.set_corner_radius_all(8)
@@ -75,12 +80,16 @@ func _actualizar_estado_botones_premium() -> void:
 		)
 
 func _actualizar_ui() -> void:
-	if GameManager.entrenador_desbloqueado:
-		overall_label.text = "Overall del equipo: %d  (%d + Entrenador)" % [
-			GameManager.overall_total(), GameManager.overall_equipo
-		]
-	else:
-		overall_label.text = "Overall del equipo: %d" % GameManager.overall_equipo
+	# Bloque post-v0.7.0 — este texto llevaba un desglose manual
+	# "(X + Entrenador)" que se quedó desactualizado al añadir el bono de
+	# Entrenamiento de Plantilla (el número ya lo incluía, pero el texto
+	# no). En vez de mantener DOS sitios con el mismo desglose (aquí y en
+	# Plantilla) y arriesgarnos a que se desincronicen otra vez, Mercado
+	# muestra solo lo que de verdad usa su propia lógica de precios
+	# (overall_equipo) y apunta a Plantilla para el desglose completo.
+	overall_label.text = "Overall del equipo (Mercado): %d   ·   Overall total en partidos: %d — ver desglose en Plantilla" % [
+		GameManager.overall_equipo, GameManager.overall_total()
+	]
 	_actualizar_cuenta_atras()
 	_construir_tarjetas()
 	_construir_tarjetas_premium()

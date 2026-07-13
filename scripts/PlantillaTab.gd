@@ -88,7 +88,7 @@ func _actualizar_overall_label() -> void:
 
 	overall_label.text = "Overall total: %d   (Mercado %d + Entrenador %d + Entrenamiento %d)   ·   tope %d" % [
 		GameManager.overall_total(), GameManager.overall_equipo,
-		bono_entrenador, bono_entrenamiento, GameManager.OVERALL_MAXIMO_ABSOLUTO
+		bono_entrenador, bono_entrenamiento, GameManager._tope_overall_actual()
 	]
 
 

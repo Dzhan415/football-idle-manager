@@ -664,11 +664,12 @@ func _construir_legado_club(parent: VBoxContainer) -> void:
 	legado_nivel_label = _crear_label("", 16, COLOR_BLANCO, false)
 	parent.add_child(legado_nivel_label)
 
-	# Los contadores de por vida (trofeos, ascensos, temporada...) NO se
-	# resetean al prestigiar — aquí se etiquetan como "de toda tu carrera"
-	# para que quede claro que vienen de ANTES del prestigio actual, sin
-	# tener que programar un sistema de historial aparte (scope innecesario).
-	legado_stats_label = _crear_label("", 13, Color(1, 1, 1, 0.7), false)
+	# NOTA: aquí antes había una línea con trofeos/ascensos/temporada,
+	# pero es pura redundancia con la pestaña Historial (que ya lo
+	# muestra con más detalle: descensos, mejor división, racha máxima...).
+	# Se sustituye por un puntero corto en vez de mantener el mismo dato
+	# en dos sitios que se puedan desincronizar entre sí.
+	legado_stats_label = _crear_label("📊 Progreso completo de tu carrera en la pestaña Historial", 13, Color(1, 1, 1, 0.6), false)
 	legado_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	parent.add_child(legado_stats_label)
 
@@ -684,10 +685,6 @@ func _actualizar_legado_club() -> void:
 	var porcentaje_bonus: int = int(GameManager.nivel_prestigio * GameManager.PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL * 100)
 	legado_nivel_label.text = "Nivel de prestigio: %d   ·   +%d%% producción permanente" % [
 		GameManager.nivel_prestigio, porcentaje_bonus
-	]
-
-	legado_stats_label.text = "De toda tu carrera: 🏆 %d trofeos · ⬆ %d ascensos · 🗓 temporada %d" % [
-		GameManager.trofeos, GameManager.ascensos_totales, GameManager.temporada
 	]
 
 	if GameManager.puede_prestigiar():

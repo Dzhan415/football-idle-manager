@@ -17,10 +17,16 @@ extends Control
 @onready var lbl_descensos    : Label = %ValDescensos
 @onready var lbl_mejor_div    : Label = %ValMejorDivision
 @onready var lbl_racha_max    : Label = %ValRachaMaxima
+
 func _ready() -> void:
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
+	# Bloque post-v0.7.0 — el Prestigio resetea nivel_division, puntos,
+	# racha_actual, etc., así que esta pestaña también tiene que refrescarse
+	# cuando se prestigia, o se queda mostrando la temporada de antes del reset.
+	GameManager.prestigio_realizado.connect(_on_prestigio_realizado)
 	actualizar_ui()
+
 func actualizar_ui() -> void:
 	lbl_temporada.text    = "T%d" % GameManager.temporada
 	lbl_division.text     = GameManager.get_nombre_division()
@@ -40,13 +46,20 @@ func actualizar_ui() -> void:
 	lbl_trofeos.text      = str(GameManager.trofeos)
 	lbl_ascensos.text     = str(GameManager.ascensos_totales)
 	lbl_descensos.text    = str(GameManager.descensos_totales)
-	lbl_mejor_div.text    = _nombre_division(GameManager.mejor_division_alcanzada)
+	# BUG post-Bloque 5 — antes esto llamaba a una fórmula local
+	# (_nombre_division) calculada para 15 divisiones (5 tiers), nunca
+	# actualizada cuando el juego pasó a 21 divisiones (7 tiers). Se
+	# sustituye por la función pública de GameManager, que sí conoce la
+	# estructura real de divisiones y no puede quedarse desactualizada
+	# dos veces (solo hay una fórmula, no dos copias).
+	lbl_mejor_div.text    = GameManager.nombre_division_por_nivel(GameManager.mejor_division_alcanzada)
 	lbl_racha_max.text    = str(GameManager.racha_maxima)
-func _nombre_division(nivel: int) -> String:
-	var div_num: int = 5 - ((nivel - 1) / 3)
-	var sub_idx: int = (nivel - 1) % 3
-	return "Div%d·%s" % [div_num, ["III", "II", "I"][sub_idx]]
+
 func _on_partido_jugado(_datos: Dictionary) -> void:
 	actualizar_ui()
+
 func _on_temporada_finalizada(_pos: int, _total: int, _fichas: float, _tokens: int, _resultado: String) -> void:
+	actualizar_ui()
+
+func _on_prestigio_realizado(_nuevo_nivel: int) -> void:
 	actualizar_ui()
