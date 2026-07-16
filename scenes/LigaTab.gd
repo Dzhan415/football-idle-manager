@@ -56,13 +56,30 @@ func _ready() -> void:
 	# Si cambias el nombre del club estando en esta pestaña, la tabla se
 	# refresca en el momento sin tener que jugar un partido para verlo.
 	GameManager.club_nombre_actualizado.connect(_on_club_nombre_actualizado)
+	# Copa/Champions (Bloque post-v0.7.1): cuando se juega un partido de
+	# Copa desde la otra pestaña, aquí hay que refrescar el botón/label
+	# por si el turno ha vuelto a ser de Liga.
+	GameManager.copa_partido_jugado.connect(func(_r): _actualizar_ui())
+	# Fix: sin esto, tras prestigiar (que resetea jornada/puntos/rivales sin
+	# jugar ningún partido) esta pestaña se quedaba con la tabla vieja hasta
+	# que se jugaba otro partido de Liga.
+	GameManager.prestigio_realizado.connect(func(_n):
+		resultado_label.text = ""
+		_actualizar_ui()
+	)
 	_actualizar_ui()
 
 func _on_jugar_pressed() -> void:
 	var resultado = GameManager.simular_partido()
 	if resultado.has("error"):
-		resultado_label.text  = "⏳ Temporada terminada. ¡Espera la siguiente!"
-		jugar_button.disabled = true
+		if resultado["error"] == "temporada_terminada":
+			resultado_label.text  = "⏳ Temporada terminada. ¡Espera la siguiente!"
+			jugar_button.disabled = true
+		elif resultado["error"] == "no_toca_liga":
+			# No debería poder pulsarse en este estado (el botón se
+			# desactiva en _actualizar_ui), pero por seguridad no hacemos
+			# nada más si de algún modo se llega a llamar.
+			_actualizar_ui()
 
 func _on_partido_jugado(resultado: Dictionary) -> void:
 	var emoji = "🏆" if resultado["resultado"] == "victoria" else \
@@ -90,8 +107,15 @@ func _actualizar_ui() -> void:
 			GameManager.jornada_actual + 1,
 			jornadas_totales
 		]
-	puntos_label.text     = "Puntos: %d" % GameManager.puntos
-	jugar_button.disabled = GameManager.jornada_actual >= jornadas_totales
+	puntos_label.text = "Puntos: %d" % GameManager.puntos
+
+	# Bloque post-v0.7.1 — Copa/Champions: si ahora mismo toca turno de
+	# Copa, se desactiva el botón de Liga y se avisa de a dónde ir.
+	var toca_copa: bool = GameManager.turno_actual() == "copa"
+	jugar_button.disabled = GameManager.jornada_actual >= jornadas_totales or toca_copa
+	if toca_copa:
+		resultado_label.text = "🏆 Toca partido de Copa — ve a la pestaña Copa"
+
 	_construir_tabla(GameManager.get_clasificacion())
 
 

@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" uid="uid://p3kte8a3ylr4" path="res://scenes/Tabs/MercadoTab.tscn" id="10_wp0k4"]
 [ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
 [ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
+[ext_resource type="Script" uid="uid://bfi0elfktc2cq" path="res://scripts/CopaTab.gd" id="14_copa1"]
 
 [sub_resource type="Theme" id="Theme_nxtc6"]
 default_font = ExtResource("2_c01mt")
@@ -177,3 +178,27 @@ layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("13_qmy6f")
 metadata/_tab_index = 5
+
+[node name="Copa" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093395]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("14_copa1")
+metadata/_tab_index = 6
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Copa" unique_id=564974507]
+layout_mode = 2
+
+[node name="RondaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1379594225]
+layout_mode = 2
+text = "Copa"
+
+[node name="RivalLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1563567220]
+layout_mode = 2
+
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=2022427316]
+layout_mode = 2
+text = "🏆 Jugar Copa"
+
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=659484583]
+layout_mode = 2
