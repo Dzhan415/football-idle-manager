@@ -1,6 +1,6 @@
 # scripts/HistorialTab.gd
 extends Control
-# ── Temporada actual ──────────────────────────────────────────────────────────
+# ── Temporada actual — Liga ───────────────────────────────────────────────────
 @onready var lbl_temporada    : Label = %ValTemporada
 @onready var lbl_division     : Label = %ValDivision
 @onready var lbl_puntos       : Label = %ValPuntos
@@ -10,24 +10,45 @@ extends Control
 @onready var lbl_gf           : Label = %ValGF
 @onready var lbl_gc           : Label = %ValGC
 @onready var lbl_racha_actual : Label = %ValRachaActual
-# ── Historial total ───────────────────────────────────────────────────────────
+# ── Temporada actual — Copa ───────────────────────────────────────────────────
+@onready var lbl_copa_ronda_actual       : Label = %ValCopaRondaActual
+@onready var lbl_copa_rondas_ganadas_tmp : Label = %ValCopaRondasGanadasTemporada
+@onready var lbl_copa_gf_tmp             : Label = %ValCopaGFTemporada
+@onready var lbl_copa_gc_tmp             : Label = %ValCopaGCTemporada
+# ── Historial total — Liga ────────────────────────────────────────────────────
 @onready var lbl_partidos_tot : Label = %ValPartidosTotales
+@onready var lbl_pg_totales   : Label = %ValPGTotales
+@onready var lbl_pe_totales   : Label = %ValPETotales
+@onready var lbl_pp_totales   : Label = %ValPPTotales
+@onready var lbl_gf_totales   : Label = %ValGFTotales
+@onready var lbl_gc_totales   : Label = %ValGCTotales
 @onready var lbl_trofeos      : Label = %ValTrofeos
 @onready var lbl_ascensos     : Label = %ValAscensos
 @onready var lbl_descensos    : Label = %ValDescensos
 @onready var lbl_mejor_div    : Label = %ValMejorDivision
 @onready var lbl_racha_max    : Label = %ValRachaMaxima
+# ── Historial total — Copa ────────────────────────────────────────────────────
+@onready var lbl_copa_trofeos           : Label = %ValCopaTrofeos
+@onready var lbl_copa_partidos_tot      : Label = %ValCopaPartidosTotales
+@onready var lbl_copa_rondas_ganadas_tot: Label = %ValCopaRondasGanadasTotales
+@onready var lbl_copa_rondas_perdidas_tot: Label = %ValCopaRondasPerdidasTotales
+@onready var lbl_copa_gf_tot            : Label = %ValCopaGFTotales
+@onready var lbl_copa_gc_tot            : Label = %ValCopaGCTotales
 
 func _ready() -> void:
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
-	# Bloque post-v0.7.0 — el Prestigio resetea nivel_division, puntos,
-	# racha_actual, etc., así que esta pestaña también tiene que refrescarse
-	# cuando se prestigia, o se queda mostrando la temporada de antes del reset.
 	GameManager.prestigio_realizado.connect(_on_prestigio_realizado)
+	GameManager.copa_partido_jugado.connect(_on_copa_partido_jugado)
 	actualizar_ui()
 
 func actualizar_ui() -> void:
+	_actualizar_temporada_liga()
+	_actualizar_temporada_copa()
+	_actualizar_historial_liga()
+	_actualizar_historial_copa()
+
+func _actualizar_temporada_liga() -> void:
 	lbl_temporada.text    = "T%d" % GameManager.temporada
 	lbl_division.text     = GameManager.get_nombre_division()
 	lbl_puntos.text       = str(GameManager.puntos)
@@ -36,24 +57,52 @@ func actualizar_ui() -> void:
 	lbl_perdidos.text     = str(GameManager.partidos_perdidos)
 	lbl_gf.text           = str(GameManager.goles_favor)
 	lbl_gc.text           = str(GameManager.goles_contra)
-	# BUG 5 — Antes mostraba "-" cuando no había racha activa; ahora
-	# muestra "0 victorias" para que sea consistente con el resto de contadores.
 	if GameManager.racha_actual > 0:
 		lbl_racha_actual.text = "%d victorias" % GameManager.racha_actual
 	else:
 		lbl_racha_actual.text = "0 victorias"
+
+# Aparte porque tiene varios estados posibles (todavía bloqueada / bracket
+# sin generar / en curso), a diferencia del resto de campos que son un
+# simple número.
+func _actualizar_temporada_copa() -> void:
+	if GameManager.nivel_prestigio < 1:
+		lbl_copa_ronda_actual.text = "Bloqueada (prestigia para desbloquearla)"
+	elif GameManager.copa_rondas_totales <= 0:
+		lbl_copa_ronda_actual.text = "Se genera al empezar la temporada"
+	else:
+		var nombre_ronda: String = GameManager.nombre_ronda_copa(
+			GameManager.copa_ronda_actual, GameManager.copa_rondas_totales
+		)
+		if GameManager.copa_decidida:
+			lbl_copa_ronda_actual.text = "%s — decidida esta temporada" % nombre_ronda
+		else:
+			lbl_copa_ronda_actual.text = nombre_ronda
+
+	lbl_copa_rondas_ganadas_tmp.text = str(GameManager.copa_rondas_ganadas_temporada)
+	lbl_copa_gf_tmp.text             = str(GameManager.copa_goles_favor_temporada)
+	lbl_copa_gc_tmp.text             = str(GameManager.copa_goles_contra_temporada)
+
+func _actualizar_historial_liga() -> void:
 	lbl_partidos_tot.text = str(GameManager.partidos_totales)
+	lbl_pg_totales.text   = str(GameManager.partidos_ganados_totales)
+	lbl_pe_totales.text   = str(GameManager.partidos_empatados_totales)
+	lbl_pp_totales.text   = str(GameManager.partidos_perdidos_totales)
+	lbl_gf_totales.text   = str(GameManager.goles_favor_totales)
+	lbl_gc_totales.text   = str(GameManager.goles_contra_totales)
 	lbl_trofeos.text      = str(GameManager.trofeos)
 	lbl_ascensos.text     = str(GameManager.ascensos_totales)
 	lbl_descensos.text    = str(GameManager.descensos_totales)
-	# BUG post-Bloque 5 — antes esto llamaba a una fórmula local
-	# (_nombre_division) calculada para 15 divisiones (5 tiers), nunca
-	# actualizada cuando el juego pasó a 21 divisiones (7 tiers). Se
-	# sustituye por la función pública de GameManager, que sí conoce la
-	# estructura real de divisiones y no puede quedarse desactualizada
-	# dos veces (solo hay una fórmula, no dos copias).
 	lbl_mejor_div.text    = GameManager.nombre_division_por_nivel(GameManager.mejor_division_alcanzada)
 	lbl_racha_max.text    = str(GameManager.racha_maxima)
+
+func _actualizar_historial_copa() -> void:
+	lbl_copa_trofeos.text            = str(GameManager.copa_trofeos_totales)
+	lbl_copa_partidos_tot.text       = str(GameManager.copa_partidos_totales)
+	lbl_copa_rondas_ganadas_tot.text  = str(GameManager.copa_rondas_ganadas_totales)
+	lbl_copa_rondas_perdidas_tot.text = str(GameManager.copa_rondas_perdidas_totales)
+	lbl_copa_gf_tot.text              = str(GameManager.copa_goles_favor_totales)
+	lbl_copa_gc_tot.text              = str(GameManager.copa_goles_contra_totales)
 
 func _on_partido_jugado(_datos: Dictionary) -> void:
 	actualizar_ui()
@@ -62,4 +111,7 @@ func _on_temporada_finalizada(_pos: int, _total: int, _fichas: float, _tokens: i
 	actualizar_ui()
 
 func _on_prestigio_realizado(_nuevo_nivel: int) -> void:
+	actualizar_ui()
+
+func _on_copa_partido_jugado(_resultado: Dictionary) -> void:
 	actualizar_ui()

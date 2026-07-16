@@ -27,6 +27,10 @@ size_flags_horizontal = 3
 layout_mode = 2
 text = "TEMPORADA ACTUAL"
 
+[node name="SubtituloTemporadaLiga" type="Label" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+text = "Liga"
+
 [node name="PanelTemporada" type="PanelContainer" parent="ScrollContainer/VBoxContainer" unique_id=2035447742]
 layout_mode = 2
 
@@ -113,12 +117,66 @@ text = "Racha actual"
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="SubtituloTemporadaCopa" type="Label" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+text = "Copa"
+
+[node name="PanelTemporadaCopa" type="PanelContainer" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="GridTemporadaCopa" type="GridContainer" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer"]
+layout_mode = 2
+columns = 2
+
+[node name="LabelCopaRondaActual" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+layout_mode = 2
+text = "Ronda actual"
+
+[node name="ValCopaRondaActual" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaRondasGanadasTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+layout_mode = 2
+text = "Rondas ganadas esta edición"
+
+[node name="ValCopaRondasGanadasTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaGFTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+layout_mode = 2
+text = "Goles a favor (edición)"
+
+[node name="ValCopaGFTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaGCTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+layout_mode = 2
+text = "Goles en contra (edición)"
+
+[node name="ValCopaGCTemporada" type="Label" parent="ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="HSeparator" type="HSeparator" parent="ScrollContainer/VBoxContainer" unique_id=924607760]
 layout_mode = 2
 
 [node name="TituloHistorial" type="Label" parent="ScrollContainer/VBoxContainer" unique_id=1601545893]
 layout_mode = 2
 text = "HISTORIAL TOTAL"
+
+[node name="SubtituloHistorialLiga" type="Label" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+text = "Liga"
 
 [node name="PanelHistorial" type="PanelContainer" parent="ScrollContainer/VBoxContainer" unique_id=614099456]
 layout_mode = 2
@@ -139,6 +197,46 @@ layout_mode = 2
 text = "Partidos totales"
 
 [node name="ValPartidosTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=1397188391]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelPGTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+layout_mode = 2
+text = "Partidos ganados totales"
+
+[node name="ValPGTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelPETotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+layout_mode = 2
+text = "Partidos empatados totales"
+
+[node name="ValPETotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelPPTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+layout_mode = 2
+text = "Partidos perdidos totales"
+
+[node name="ValPPTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelGFTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+layout_mode = 2
+text = "Goles a favor totales"
+
+[node name="ValGFTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelGCTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
+layout_mode = 2
+text = "Goles en contra totales"
+
+[node name="ValGCTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial"]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -179,5 +277,71 @@ layout_mode = 2
 text = "Racha máxima"
 
 [node name="ValRachaMaxima" type="Label" parent="ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial" unique_id=2045014381]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SubtituloHistorialCopa" type="Label" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+text = "Copa"
+
+[node name="PanelCopa" type="PanelContainer" parent="ScrollContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="ScrollContainer/VBoxContainer/PanelCopa"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="GridCopa" type="GridContainer" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer"]
+layout_mode = 2
+columns = 2
+
+[node name="LabelCopaTrofeos" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Copas ganadas"
+
+[node name="ValCopaTrofeos" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaPartidosTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Partidos (rondas) totales"
+
+[node name="ValCopaPartidosTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaRondasGanadasTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Rondas ganadas totales"
+
+[node name="ValCopaRondasGanadasTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaRondasPerdidasTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Rondas perdidas totales"
+
+[node name="ValCopaRondasPerdidasTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaGFTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Goles a favor totales"
+
+[node name="ValCopaGFTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LabelCopaGCTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
+layout_mode = 2
+text = "Goles en contra totales"
+
+[node name="ValCopaGCTotales" type="Label" parent="ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa"]
 unique_name_in_owner = true
 layout_mode = 2
