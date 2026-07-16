@@ -155,6 +155,17 @@ var trofeos: int                  = 0
 var mejor_division_alcanzada: int = 1
 var partidos_totales: int         = 0
 
+# Bloque post-v0.7.1 — contadores de por vida de Liga (NUNCA se resetean,
+# ni en nueva_temporada() ni en prestigiar()), para el desglose real de
+# Historial Total. Antes de esto solo existía partidos_totales (el
+# recuento de partidos), no el desglose de victorias/empates/derrotas ni
+# los goles acumulados de toda la carrera.
+var partidos_ganados_totales: int   = 0
+var partidos_empatados_totales: int = 0
+var partidos_perdidos_totales: int  = 0
+var goles_favor_totales: int        = 0
+var goles_contra_totales: int       = 0
+
 # ─────────────────────────────────────────
 #  CONFIGURACIÓN DE DIVISIONES
 # ─────────────────────────────────────────
@@ -352,6 +363,221 @@ func _multiplicador_coste_prestigio() -> float:
 	return 1.0 + nivel_prestigio * BONUS_COSTE_PORCENTAJE_POR_PRESTIGIO
 
 # ─────────────────────────────────────────
+#  COPA/CHAMPIONS — Bloque post-v0.7.1
+# ─────────────────────────────────────────
+# Se desbloquea al llegar a nivel_prestigio >= 1. Rivales generados
+# APARTE de los de Liga (no dependen del tamaño de tu división actual),
+# así el número de rondas es fijo por grupo de divisiones sin importar
+# cuántos equipos tenga tu Liga en ese momento — evita el problema real
+# de que Provincial (6 equipos) no tiene sitio para un bracket grande.
+const NOMBRES_RONDAS_COPA_MAX: Array = ["Dieciseisavos", "Octavos", "Cuartos", "Semifinal", "Final"]
+
+# Rondas según nº de partidos de Liga esta temporada (= equipos - 1 de tu
+# división actual). Provincial/Regional (5) -> 3 rondas; 3ª/2ª
+# Federación (7-9) -> 4; 1ª Federación/2ª/1ª División (11+) -> 5.
+func _rondas_copa_para_division() -> int:
+	var n: int = rivales.size()
+	if n <= 5:
+		return 3
+	elif n <= 9:
+		return 4
+	else:
+		return 5
+
+# "indice_ronda" es 0-based dentro de las rondas_totales de ESTA
+# temporada (no siempre empieza en Dieciseisavos). Ej: con 3 rondas
+# totales, indice_ronda 0 = Cuartos, 1 = Semifinal, 2 = Final.
+func nombre_ronda_copa(indice_ronda: int, rondas_totales: int) -> String:
+	var offset: int = NOMBRES_RONDAS_COPA_MAX.size() - rondas_totales
+	return NOMBRES_RONDAS_COPA_MAX[offset + indice_ronda]
+
+# Rivales de Copa: banda de tu división + un plus fijo (una Copa cruza
+# categorías, se supone algo más dura que tu Liga habitual), + el mismo
+# bonus de Prestigio que ya usan los rivales de Liga (ver _generar_rivales).
+const COPA_BONUS_OVR_DIFICULTAD: int = 5
+
+func _generar_rival_copa() -> Dictionary:
+	var config: Dictionary   = CONFIG_DIVISIONES[nivel_division - 1]
+	var bonus_prestigio: int = nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
+	var ovr_min: int = config["ovr_min"] + bonus_prestigio + COPA_BONUS_OVR_DIFICULTAD
+	var ovr_max: int = config["ovr_max"] + bonus_prestigio + COPA_BONUS_OVR_DIFICULTAD
+	var nombres: Array = POOL_NOMBRES_CLUBES.duplicate()
+	nombres.shuffle()
+	return {"nombre": nombres[0], "overall": randi_range(ovr_min, ovr_max)}
+
+# Recompensa por ronda ganada: más que un partido normal de Liga (para
+# que se note "especial"), creciendo un poco más cuanto más alta la
+# ronda, con el mismo techo de sobre-inversión que usa la Liga
+# (ver _produccion_efectiva_partido).
+const COPA_RECOMPENSA_BASE_MULTIPLICADOR: float = 1.5
+const COPA_RECOMPENSA_INCREMENTO_RONDA: float   = 0.3
+const COPA_TOKENS_POR_TAMANO: Dictionary        = {3: 1, 4: 2, 5: 3}
+
+func _calcular_recompensa_copa(indice_ronda: int) -> float:
+	var base: float                 = _obtener_recompensa_partido("victoria")
+	var multiplicador_ronda: float  = COPA_RECOMPENSA_BASE_MULTIPLICADOR + indice_ronda * COPA_RECOMPENSA_INCREMENTO_RONDA
+	return base * multiplicador_ronda + _produccion_efectiva_partido() * PESO_PRODUCCION_PARTIDO
+
+# Estado de la Copa de la temporada en curso.
+var copa_rondas_totales: int      = 0
+var copa_ronda_actual: int        = 0
+var copa_decidida: bool           = false   # ya ganada o eliminada esta temporada
+var copa_rival_actual: Dictionary = {}
+var copa_trofeos_totales: int     = 0       # de por vida, para Historial
+
+# Bloque post-v0.7.1 (parte 2) — estadísticas de la edición EN CURSO
+# (se resetean en _generar_calendario_temporada(), igual que el resto del
+# estado de la Copa de esta temporada).
+var copa_rondas_ganadas_temporada: int = 0
+var copa_goles_favor_temporada: int    = 0
+var copa_goles_contra_temporada: int   = 0
+
+# Estadísticas de Copa DE POR VIDA (nunca se resetean), para el desglose
+# de Historial Total — misma idea que los contadores de Liga de arriba.
+var copa_partidos_totales: int        = 0
+var copa_rondas_ganadas_totales: int  = 0
+var copa_rondas_perdidas_totales: int = 0
+var copa_goles_favor_totales: int     = 0
+var copa_goles_contra_totales: int    = 0
+
+# Calendario de la temporada: qué turnos son Liga ("L") y cuáles son
+# Copa ("C"). Se recalcula al empezar cada temporada (nueva_temporada())
+# y al prestigiar por primera vez. El ÚLTIMO turno SIEMPRE es Liga; la
+# Final de Copa (si se llega a jugar) cae siempre en el penúltimo.
+var calendario_temporada: Array = []
+var indice_calendario: int      = 0
+
+func _generar_calendario_temporada() -> void:
+	var n_liga: int = rivales.size()
+	copa_rondas_totales = _rondas_copa_para_division() if nivel_prestigio >= 1 else 0
+	var total: int = n_liga + copa_rondas_totales
+
+	calendario_temporada = []
+	calendario_temporada.resize(total)
+	for i in total:
+		calendario_temporada[i] = "L"
+
+	if copa_rondas_totales > 0:
+		calendario_temporada[total - 2] = "C"  # Final: penúltimo turno, fijo
+		var huecos: int    = total - 2         # turnos 0..total-3 disponibles para el resto
+		var restantes: int = copa_rondas_totales - 1
+		for i in restantes:
+			var pos: int = int(round(float(i + 1) * huecos / float(restantes + 1))) - 1
+			calendario_temporada[clamp(pos, 0, huecos - 1)] = "C"
+
+	indice_calendario  = 0
+	copa_ronda_actual   = 0
+	copa_decidida       = false
+	copa_rival_actual   = {}
+	copa_rondas_ganadas_temporada = 0
+	copa_goles_favor_temporada    = 0
+	copa_goles_contra_temporada   = 0
+
+func turno_actual() -> String:
+	if indice_calendario >= calendario_temporada.size():
+		return "ninguno"
+	return "liga" if calendario_temporada[indice_calendario] == "L" else "copa"
+
+func _avanzar_calendario() -> void:
+	indice_calendario += 1
+
+# Una vez decidida (ganada o perdida), los turnos de Copa que quedasen
+# esta temporada pasan a ser de Liga — no se puede reabrir el bracket
+# hasta nueva_temporada().
+func _cerrar_copa_temporada() -> void:
+	copa_decidida = true
+	for i in range(indice_calendario, calendario_temporada.size()):
+		calendario_temporada[i] = "L"
+
+func puede_jugar_copa() -> bool:
+	return nivel_prestigio >= 1 and turno_actual() == "copa"
+
+signal copa_partido_jugado(resultado: Dictionary)
+signal copa_desbloqueada
+
+# Simula un partido de Copa (eliminación directa: no hay empate posible
+# a la larga, si sale empate en la tirada se resuelve con un desempate
+# 50/50, tipo tanda de penaltis, sin mirar overall).
+func jugar_partido_copa() -> Dictionary:
+	if turno_actual() != "copa":
+		return {"error": "no_toca_copa"}
+
+	if copa_rival_actual.is_empty():
+		copa_rival_actual = _generar_rival_copa()
+
+	var diferencia: int      = overall_total() - copa_rival_actual["overall"]
+	var prob_victoria: float = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
+	var tirada: float        = randf()
+	var gano: bool
+	var fue_penaltis: bool      = false
+	var goles_favor_partido: int
+	var goles_contra_partido: int
+
+	if tirada < prob_victoria:
+		goles_favor_partido  = randi_range(1, 4)
+		goles_contra_partido = randi_range(0, goles_favor_partido - 1)
+		gano = true
+	elif tirada < prob_victoria + 0.2:
+		goles_favor_partido  = randi_range(0, 3)
+		goles_contra_partido = goles_favor_partido
+		fue_penaltis = true
+		gano = randf() < 0.5  # empate -> desempate 50/50, tipo penaltis
+	else:
+		goles_contra_partido = randi_range(1, 4)
+		goles_favor_partido  = randi_range(0, goles_contra_partido - 1)
+		gano = false
+
+	# Estadísticas de Copa (temporada actual + de por vida). Los goles de
+	# la tanda de penaltis no se cuentan como goles marcados/encajados,
+	# igual que en el fútbol real solo cuentan los del tiempo reglamentario.
+	copa_goles_favor_temporada  += goles_favor_partido
+	copa_goles_contra_temporada += goles_contra_partido
+	copa_goles_favor_totales    += goles_favor_partido
+	copa_goles_contra_totales   += goles_contra_partido
+	copa_partidos_totales       += 1
+
+	var es_final: bool      = copa_ronda_actual == copa_rondas_totales - 1
+	var recompensa: float   = 0.0
+	var tokens_ganados: int = 0
+
+	var resultado: Dictionary = {
+		"rival":        copa_rival_actual["nombre"],
+		"ronda":        nombre_ronda_copa(copa_ronda_actual, copa_rondas_totales),
+		"gano":         gano,
+		"es_final":     es_final,
+		"goles_favor":  goles_favor_partido,
+		"goles_contra": goles_contra_partido,
+		"fue_penaltis": fue_penaltis,
+	}
+
+	if gano:
+		copa_rondas_ganadas_temporada += 1
+		copa_rondas_ganadas_totales   += 1
+
+		recompensa = _calcular_recompensa_copa(copa_ronda_actual)
+		añadir_fichas(recompensa)
+		resultado["recompensa"] = recompensa
+
+		if es_final:
+			tokens_ganados        = COPA_TOKENS_POR_TAMANO.get(copa_rondas_totales, 1)
+			tokens               += tokens_ganados
+			copa_trofeos_totales += 1
+			emit_signal("tokens_actualizados", tokens)
+			resultado["tokens_ganados"] = tokens_ganados
+			_cerrar_copa_temporada()
+		else:
+			copa_ronda_actual += 1
+			copa_rival_actual  = {}
+	else:
+		copa_rondas_perdidas_totales += 1
+		_cerrar_copa_temporada()
+
+	_avanzar_calendario()
+	emit_signal("copa_partido_jugado", resultado)
+	guardar()
+	return resultado
+
+# ─────────────────────────────────────────
 #  PLANTILLA-LITE (Bloque post-v0.6.0, Bloque 3)
 # ─────────────────────────────────────────
 # Array persistente de jugadores fichados. simular_partido() NO lo toca
@@ -404,6 +630,20 @@ const TOPE_PENALIZACION_MERCADO: float       = 3.0
 
 # Peso de la producción actual en la recompensa de partido (Opción B).
 const PESO_PRODUCCION_PARTIDO: float = 5.0
+
+# Techo de sobre-inversión (rebalance post-v0.7.1): limita la producción
+# usada para calcular la recompensa de partido a un múltiplo de la
+# referencia esperada para tu división actual, para que invertir muy por
+# encima de lo razonable en Estadio no dispare las recompensas de
+# partido sin límite. Mismo múltiplo (3x) que el tope de penalización
+# del Mercado, por simetría. NO afecta a fichas_por_segundo real ni a la
+# producción idle pasiva — solo al bonus que se suma al jugar un partido
+# (Liga y Copa).
+const TECHO_MULTIPLICADOR_PRODUCCION_PARTIDO: float = 3.0
+
+func _produccion_efectiva_partido() -> float:
+	var techo: float = _produccion_referencia(nivel_division) * TECHO_MULTIPLICADOR_PRODUCCION_PARTIDO
+	return min(fichas_por_segundo, techo)
 
 func _produccion_referencia(nivel_div: int) -> float:
 	return REFERENCIA_PRODUCCION_BASE * pow(REFERENCIA_PRODUCCION_EXPONENTE, nivel_div - 1)
@@ -591,6 +831,8 @@ func _ready() -> void:
 	cargar()
 	if rivales.is_empty():
 		_generar_rivales()
+	if calendario_temporada.is_empty():
+		_generar_calendario_temporada()
 	recalcular_produccion()
 	_iniciar_idle_timer()
 	_verificar_rotacion_mercado()
@@ -1102,6 +1344,11 @@ func prestigiar() -> bool:
 	nivel_division = 1
 	fichas         = 0.0
 
+	# Fix: sin esto, ha_sido_campeon_max se queda en true para siempre tras
+	# el primer prestigio, y puede_prestigiar() (que solo mira ese flag)
+	# permite prestigiar sin límite sin volver a ganar Primera División I.
+	ha_sido_campeon_max = false
+
 	# Reset de Estadio completo, incluidos los desbloqueos (vuelven a
 	# pedirse desde cero, como si nunca se hubieran pagado)
 	gradas_norte_nivel      = 1
@@ -1122,6 +1369,13 @@ func prestigiar() -> bool:
 	# con overall gratis de la plantilla vieja
 	plantilla.clear()
 
+	# Fix post-v0.7.1: sin esto, Mercado y Estadio se quedaban en la UI
+	# con los datos calculados sobre el overall/nivel ANTERIOR al reset,
+	# hasta que les tocara su rotación/mejora por separado.
+	generar_mercado()
+	generar_mercado_premium()
+	emit_signal("estadio_mejorado", "Estadio", 1)  # fuerza repintado completo del Estadio en la UI
+
 	# Reset de la temporada EN CURSO (vuelves a división 1 con marcador
 	# limpio); NO se toca "temporada" (contador de por vida, sigue
 	# subiendo) ni "mejor_division_alcanzada" (récord histórico)
@@ -1135,9 +1389,20 @@ func prestigiar() -> bool:
 	racha_actual       = 0
 	_generar_rivales()
 
-	# Ganancias de prestigio
+	var era_primer_prestigio: bool = nivel_prestigio == 0
+
+	# Fix post-v0.7.1: nivel_prestigio sube ANTES de generar el calendario,
+	# para que _generar_calendario_temporada() ya vea el nivel correcto y
+	# programe turnos de Copa desde la primerísima temporada tras
+	# prestigiar (antes se generaba el calendario con nivel_prestigio
+	# todavía en su valor viejo, y la Copa no aparecía hasta la 2ª temporada).
 	nivel_prestigio += 1
 	tokens          += TOKENS_POR_PRESTIGIO
+
+	_generar_calendario_temporada()
+
+	if era_primer_prestigio:
+		emit_signal("copa_desbloqueada")
 
 	recalcular_produccion()
 	emit_signal("fichas_actualizadas", fichas)
@@ -1148,6 +1413,27 @@ func prestigiar() -> bool:
 
 	guardar()
 	return true
+
+# ─────────────────────────────────────────
+#  DEBUG — atajo de prueba (quitar cuando ya no lo necesites)
+# ─────────────────────────────────────────
+# Pulsa F9 en cualquier pantalla del juego para forzar el Prestigio sin
+# tener que jugar hasta ser campeón de Primera División I. Solo funciona
+# en builds de depuración (OS.is_debug_build()): en un build de release
+# (el que subirías a la Play Store) esta tecla no hace nada, así que no
+# hay riesgo de que un jugador real la pulse sin querer. Aun así, es
+# buena práctica borrar este bloque entero cuando termines de probar,
+# para no dejar código de desarrollo dando vueltas en el proyecto.
+func _input(event: InputEvent) -> void:
+	if not OS.is_debug_build():
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F9:
+		debug_forzar_prestigio()
+
+func debug_forzar_prestigio() -> void:
+	ha_sido_campeon_max = true
+	prestigiar()
+	print("[DEBUG] Prestigio forzado. nivel_prestigio = %d" % nivel_prestigio)
 
 
 # ─────────────────────────────────────────
@@ -1266,6 +1552,7 @@ func nueva_temporada() -> void:
 	temporada          += 1
 	racha_actual       = 0
 	_generar_rivales()
+	_generar_calendario_temporada()
 	guardar()
 
 
@@ -1791,6 +2078,8 @@ func contar_logros_disponibles() -> int:
 #  SIMULACIÓN DE PARTIDOS
 # ─────────────────────────────────────────
 func simular_partido() -> Dictionary:
+	if turno_actual() != "liga":
+		return {"error": "no_toca_liga"}
 	if jornada_actual >= rivales.size():
 		return {"error": "temporada_terminada"}
 
@@ -1807,6 +2096,7 @@ func simular_partido() -> Dictionary:
 		goles_visitante  = randi_range(0, goles_local - 1)
 		puntos           += 3
 		partidos_ganados += 1
+		partidos_ganados_totales += 1
 		resultado_texto  = "victoria"
 		rival["pp"]      += 1
 		racha_actual     += 1
@@ -1817,6 +2107,7 @@ func simular_partido() -> Dictionary:
 		goles_visitante    = goles_local
 		puntos             += 1
 		partidos_empatados += 1
+		partidos_empatados_totales += 1
 		resultado_texto    = "empate"
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
@@ -1825,6 +2116,7 @@ func simular_partido() -> Dictionary:
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
 		partidos_perdidos += 1
+		partidos_perdidos_totales += 1
 		resultado_texto   = "derrota"
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
@@ -1834,6 +2126,8 @@ func simular_partido() -> Dictionary:
 	rival["gc"] += goles_local
 	goles_favor  += goles_local
 	goles_contra += goles_visitante
+	goles_favor_totales  += goles_local
+	goles_contra_totales += goles_visitante
 	partidos_totales += 1
 	_comprobar_logros_partidos()
 
@@ -1846,8 +2140,10 @@ func simular_partido() -> Dictionary:
 	# Bloque 1 (rebalance post-v0.6.0, Opción B): la recompensa fija de
 	# tabla ahora suma un extra ligado a la producción actual del Estadio,
 	# para que invertir en Estadio también se note en lo que se gana
-	# jugando, no solo en el idle pasivo.
-	var recompensa: float = _obtener_recompensa_partido(resultado_texto) + fichas_por_segundo * PESO_PRODUCCION_PARTIDO
+	# jugando, no solo en el idle pasivo. Rebalance post-v0.7.1: se usa
+	# _produccion_efectiva_partido() en vez de fichas_por_segundo directo,
+	# para que el bonus no se dispare sin límite si te pasas invirtiendo.
+	var recompensa: float = _obtener_recompensa_partido(resultado_texto) + _produccion_efectiva_partido() * PESO_PRODUCCION_PARTIDO
 	añadir_fichas(recompensa)
 
 	var resultado = {
@@ -1858,6 +2154,7 @@ func simular_partido() -> Dictionary:
 		"recompensa":      recompensa,
 		"jornada":         jornada_actual
 	}
+	_avanzar_calendario()
 	emit_signal("partido_jugado", resultado)
 	return resultado
 
@@ -1997,6 +2294,28 @@ func guardar() -> void:
 		"ha_sido_campeon_max": ha_sido_campeon_max,
 		# Bloque 3 — Plantilla-lite
 		"plantilla": plantilla,
+		# Bloque post-v0.7.1 — Copa/Champions
+		"copa_rondas_totales":  copa_rondas_totales,
+		"copa_ronda_actual":    copa_ronda_actual,
+		"copa_decidida":        copa_decidida,
+		"copa_rival_actual":    copa_rival_actual,
+		"copa_trofeos_totales": copa_trofeos_totales,
+		"calendario_temporada": calendario_temporada,
+		"indice_calendario":    indice_calendario,
+		# Bloque post-v0.7.1 (parte 2) — estadísticas detalladas Liga/Copa
+		"partidos_ganados_totales":   partidos_ganados_totales,
+		"partidos_empatados_totales": partidos_empatados_totales,
+		"partidos_perdidos_totales":  partidos_perdidos_totales,
+		"goles_favor_totales":        goles_favor_totales,
+		"goles_contra_totales":       goles_contra_totales,
+		"copa_rondas_ganadas_temporada": copa_rondas_ganadas_temporada,
+		"copa_goles_favor_temporada":    copa_goles_favor_temporada,
+		"copa_goles_contra_temporada":   copa_goles_contra_temporada,
+		"copa_partidos_totales":        copa_partidos_totales,
+		"copa_rondas_ganadas_totales":  copa_rondas_ganadas_totales,
+		"copa_rondas_perdidas_totales": copa_rondas_perdidas_totales,
+		"copa_goles_favor_totales":     copa_goles_favor_totales,
+		"copa_goles_contra_totales":    copa_goles_contra_totales,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -2109,6 +2428,32 @@ func cargar() -> void:
 	for j in plantilla:
 		if not j.has("precio_pagado"):
 			j["precio_pagado"] = 0.0  # saves de antes de este campo: sin reembolso al vender
+
+	# Bloque post-v0.7.1 — Copa/Champions (no existe en saves antiguos;
+	# se regenera solo en _ready() si calendario_temporada sale vacío)
+	copa_rondas_totales  = datos.get("copa_rondas_totales", 0)
+	copa_ronda_actual    = datos.get("copa_ronda_actual", 0)
+	copa_decidida        = datos.get("copa_decidida", false)
+	copa_rival_actual    = datos.get("copa_rival_actual", {})
+	copa_trofeos_totales = datos.get("copa_trofeos_totales", 0)
+	calendario_temporada = datos.get("calendario_temporada", [])
+	indice_calendario    = datos.get("indice_calendario", 0)
+
+	# Bloque post-v0.7.1 (parte 2) — estadísticas detalladas Liga/Copa
+	# (no existen en saves antiguos, empiezan de 0 según lo acordado)
+	partidos_ganados_totales   = datos.get("partidos_ganados_totales", 0)
+	partidos_empatados_totales = datos.get("partidos_empatados_totales", 0)
+	partidos_perdidos_totales  = datos.get("partidos_perdidos_totales", 0)
+	goles_favor_totales        = datos.get("goles_favor_totales", 0)
+	goles_contra_totales       = datos.get("goles_contra_totales", 0)
+	copa_rondas_ganadas_temporada = datos.get("copa_rondas_ganadas_temporada", 0)
+	copa_goles_favor_temporada    = datos.get("copa_goles_favor_temporada", 0)
+	copa_goles_contra_temporada   = datos.get("copa_goles_contra_temporada", 0)
+	copa_partidos_totales        = datos.get("copa_partidos_totales", 0)
+	copa_rondas_ganadas_totales  = datos.get("copa_rondas_ganadas_totales", 0)
+	copa_rondas_perdidas_totales = datos.get("copa_rondas_perdidas_totales", 0)
+	copa_goles_favor_totales     = datos.get("copa_goles_favor_totales", 0)
+	copa_goles_contra_totales    = datos.get("copa_goles_contra_totales", 0)
 
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
