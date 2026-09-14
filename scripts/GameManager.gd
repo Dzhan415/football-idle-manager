@@ -5,6 +5,8 @@ extends Node
 #  MONEDAS
 # ─────────────────────────────────────────
 var fichas: float = 0.0
+# De por vida: no se resetea NUNCA, ni al gastar fichas ni al prestigiar.
+var fichas_historicas_totales: float = 0.0
 var tokens: int   = 0
 var offline_fichas_pendientes: float = 0.0
 var offline_segundos_pendientes: int = 0
@@ -350,6 +352,14 @@ const TOKENS_POR_PRESTIGIO: int                   = 5
 # jugador, pero eso ampliaría la ventaja del jugador con cada ciclo).
 const BONUS_OVR_POR_PRESTIGIO: int = 8
 
+# Fix post-v0.7.1 (parte 3): sin esto, overall_equipo siempre volvía a un
+# 45 fijo tras prestigiar, mientras los rivales de división 1 sí escalaban
+# con BONUS_OVR_POR_PRESTIGIO — la diferencia se disparaba cada ciclo hasta
+# hacer casi imposible ganar la primera división (probabilidad mínima del
+# 10%). Mitad de bono que los rivales, a petición expresa: sigue costando
+# subir divisiones tras cada prestigio, pero deja de ser un muro.
+const BONUS_OVR_INICIAL_POR_PRESTIGIO: int = 4
+
 # Los costes de Estadio y Entrenamiento de Plantilla son fijos por
 # diseño — sin este multiplicador, con la producción +10%/nivel pero los
 # costes siempre iguales, cada ciclo de Prestigio se completaría más y
@@ -413,8 +423,9 @@ const COPA_RECOMPENSA_BASE_MULTIPLICADOR: float = 1.5
 const COPA_RECOMPENSA_INCREMENTO_RONDA: float   = 0.3
 const COPA_TOKENS_POR_TAMANO: Dictionary        = {3: 1, 4: 2, 5: 3}
 
-func _calcular_recompensa_copa(indice_ronda: int) -> float:
-	var base: float                 = _obtener_recompensa_partido("victoria")
+func _calcular_recompensa_copa(indice_ronda: int, gano: bool) -> float:
+	var resultado_texto: String     = "victoria" if gano else "derrota"
+	var base: float                 = _obtener_recompensa_partido(resultado_texto)
 	var multiplicador_ronda: float  = COPA_RECOMPENSA_BASE_MULTIPLICADOR + indice_ronda * COPA_RECOMPENSA_INCREMENTO_RONDA
 	return base * multiplicador_ronda + _produccion_efectiva_partido() * PESO_PRODUCCION_PARTIDO
 
@@ -424,6 +435,8 @@ var copa_ronda_actual: int        = 0
 var copa_decidida: bool           = false   # ya ganada o eliminada esta temporada
 var copa_rival_actual: Dictionary = {}
 var copa_trofeos_totales: int     = 0       # de por vida, para Historial
+var copa_racha_finales_actual: int = 0      # ediciones de Copa ganadas SEGUIDAS
+var copa_racha_finales_maxima: int = 0      # mejor racha conseguida, de por vida
 
 # Bloque post-v0.7.1 (parte 2) — estadísticas de la edición EN CURSO
 # (se resetean en _generar_calendario_temporada(), igual que el resto del
@@ -431,6 +444,12 @@ var copa_trofeos_totales: int     = 0       # de por vida, para Historial
 var copa_rondas_ganadas_temporada: int = 0
 var copa_goles_favor_temporada: int    = 0
 var copa_goles_contra_temporada: int   = 0
+
+# Bloque post-v0.7.1 (parte 4) — historial ronda a ronda de la edición EN
+# CURSO (para las "llaves visuales" en CopaTab). Cada entrada: {ronda,
+# rival, gano, goles_favor, goles_contra, fue_penaltis}. Se resetea junto
+# al resto del estado de temporada de Copa, en _generar_calendario_temporada().
+var copa_historial_temporada: Array = []
 
 # Estadísticas de Copa DE POR VIDA (nunca se resetean), para el desglose
 # de Historial Total — misma idea que los contadores de Liga de arriba.
@@ -472,6 +491,7 @@ func _generar_calendario_temporada() -> void:
 	copa_rondas_ganadas_temporada = 0
 	copa_goles_favor_temporada    = 0
 	copa_goles_contra_temporada   = 0
+	copa_historial_temporada      = []
 
 func turno_actual() -> String:
 	if indice_calendario >= calendario_temporada.size():
@@ -550,26 +570,45 @@ func jugar_partido_copa() -> Dictionary:
 		"fue_penaltis": fue_penaltis,
 	}
 
+	# Bloque post-v0.7.1 (parte 4) — guarda esta ronda en el historial de la
+	# edición EN CURSO, para que CopaTab pueda pintar las llaves visuales.
+	copa_historial_temporada.append({
+		"ronda_indice":  copa_ronda_actual,
+		"rival":         copa_rival_actual["nombre"],
+		"gano":          gano,
+		"goles_favor":   goles_favor_partido,
+		"goles_contra":  goles_contra_partido,
+		"fue_penaltis":  fue_penaltis,
+	})
+
+	# Recompensa en fichas SIEMPRE, gane o pierda (igual que Liga: la tabla
+	# fija ya da mucho menos en derrota que en victoria, y ambas comparten
+	# el mismo techo por sobre-inversión que el resto de partidos).
+	recompensa = _calcular_recompensa_copa(copa_ronda_actual, gano)
+	añadir_fichas(recompensa)
+	resultado["recompensa"] = recompensa
+
 	if gano:
 		copa_rondas_ganadas_temporada += 1
 		copa_rondas_ganadas_totales   += 1
-
-		recompensa = _calcular_recompensa_copa(copa_ronda_actual)
-		añadir_fichas(recompensa)
-		resultado["recompensa"] = recompensa
 
 		if es_final:
 			tokens_ganados        = COPA_TOKENS_POR_TAMANO.get(copa_rondas_totales, 1)
 			tokens               += tokens_ganados
 			copa_trofeos_totales += 1
+			copa_racha_finales_actual += 1
+			copa_racha_finales_maxima  = max(copa_racha_finales_maxima, copa_racha_finales_actual)
 			emit_signal("tokens_actualizados", tokens)
 			resultado["tokens_ganados"] = tokens_ganados
+			_comprobar_logros_copa()
+			_comprobar_logros_racha_copa()
 			_cerrar_copa_temporada()
 		else:
 			copa_ronda_actual += 1
 			copa_rival_actual  = {}
 	else:
 		copa_rondas_perdidas_totales += 1
+		copa_racha_finales_actual     = 0
 		_cerrar_copa_temporada()
 
 	_avanzar_calendario()
@@ -708,20 +747,30 @@ var racha_login_maxima: int    = 0
 # "fichas" = premio fijo, "horas" = premio escalado a horas de producción
 # actual (solo Estadio lo usa), "tokens" = premio en tokens.
 const HITOS_ASCENSOS: Array = [
-	{"cantidad": 1,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 10, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
-	{"cantidad": 15, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 1,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,   "fichas": 250.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10,  "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 15,  "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 20,  "fichas": 0.0,   "horas": 0.0, "tokens": 5},   # pirámide completa (Provincial III -> Primera I)
+	{"cantidad": 40,  "fichas": 0.0,   "horas": 0.0, "tokens": 10},  # 2 ciclos completos de prestigio
+	{"cantidad": 75,  "fichas": 0.0,   "horas": 0.0, "tokens": 20},
+	{"cantidad": 150, "fichas": 0.0,   "horas": 0.0, "tokens": 40},
 ]
 const HITOS_FICHAJES: Array = [
-	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 20, "fichas": 500.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 50, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 5,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 20,  "fichas": 500.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,  "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 100, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 250, "fichas": 0.0,   "horas": 0.0, "tokens": 6},
+	{"cantidad": 500, "fichas": 0.0,   "horas": 0.0, "tokens": 12},
 ]
 const HITOS_PARTIDOS: Array = [
-	{"cantidad": 10,  "fichas": 50.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 50,  "fichas": 300.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 200, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 10,   "fichas": 50.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,   "fichas": 300.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 200,  "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 500,  "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 1000, "fichas": 0.0,   "horas": 0.0, "tokens": 6},
+	{"cantidad": 2500, "fichas": 0.0,   "horas": 0.0, "tokens": 15},
 ]
 # Racha de victorias — tabla ampliada del Bloque 4.5 (antes era 3/5/10).
 # Calculado contra la probabilidad real de victoria (tope 90% por
@@ -729,21 +778,27 @@ const HITOS_PARTIDOS: Array = [
 # posibilidades incluso siendo siempre muy superior al rival, de ahí
 # el premio final tan alto.
 const HITOS_RACHA_VICTORIAS: Array = [
-	{"cantidad": 5,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 10, "fichas": 200.0, "horas": 0.0, "tokens": 1},
-	{"cantidad": 20, "fichas": 300.0, "horas": 0.0, "tokens": 3},
-	{"cantidad": 50, "fichas": 0.0,   "horas": 0.0, "tokens": 10},
+	{"cantidad": 5,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10,  "fichas": 200.0, "horas": 0.0, "tokens": 1},
+	{"cantidad": 20,  "fichas": 300.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 50,  "fichas": 0.0,   "horas": 0.0, "tokens": 10},
+	{"cantidad": 100, "fichas": 0.0,   "horas": 0.0, "tokens": 20},
 ]
 const HITOS_LOGIN: Array = [
-	{"cantidad": 3,  "fichas": 50.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 7,  "fichas": 150.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 14, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
-	{"cantidad": 30, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 3,   "fichas": 50.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 7,   "fichas": 150.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 14,  "fichas": 0.0,   "horas": 0.0, "tokens": 1},
+	{"cantidad": 30,  "fichas": 0.0,   "horas": 0.0, "tokens": 3},
+	{"cantidad": 60,  "fichas": 0.0,   "horas": 0.0, "tokens": 5},
+	{"cantidad": 100, "fichas": 0.0,   "horas": 0.0, "tokens": 8},
+	{"cantidad": 365, "fichas": 0.0,   "horas": 0.0, "tokens": 20},
 ]
 # Estadio: el hito se compara contra el nivel MÁS ALTO entre los 6
 # edificios (el primero que llegue), no contra los 6 a la vez. Va aparte
 # del sistema de tokens de hito de Palco VIP/Academia del Bloque 2 para
-# no pagar dos veces por el mismo nivel subido.
+# no pagar dos veces por el mismo nivel subido. NO se amplía más allá de
+# 50: es el nivel máximo real de cualquier edificio, un hito por encima
+# nunca se podría alcanzar.
 const HITOS_ESTADIO: Array = [
 	{"cantidad": 10, "fichas": 0.0, "horas": 0.5, "tokens": 0},
 	{"cantidad": 25, "fichas": 0.0, "horas": 2.0, "tokens": 0},
@@ -751,15 +806,68 @@ const HITOS_ESTADIO: Array = [
 ]
 # Trofeos (Bloque 4.5) — cada campeonato (ascenso o campeón al tope de
 # división) suma un trofeo. Con las 21 divisiones del Bloque 5, subir
-# de Provincial III a Primera División I son 20 campeonatos, así que
-# "20" es el hito máximo real (recorrer la pirámide entera), no un
-# número arbitrario.
+# de Provincial III a Primera División I son 20 campeonatos. Con Prestigio
+# repitiendo ciclos, trofeos sigue subiendo de por vida más allá de 20,
+# de ahí los hitos nuevos de 30/50/100.
 const HITOS_TROFEOS: Array = [
-	{"cantidad": 1,  "fichas": 150.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 3,  "fichas": 250.0, "horas": 0.0, "tokens": 1},
-	{"cantidad": 5,  "fichas": 350.0, "horas": 0.0, "tokens": 2},
-	{"cantidad": 10, "fichas": 500.0, "horas": 0.0, "tokens": 3},
-	{"cantidad": 20, "fichas": 0.0,   "horas": 0.0, "tokens": 5},
+	{"cantidad": 1,   "fichas": 150.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,   "fichas": 250.0, "horas": 0.0, "tokens": 1},
+	{"cantidad": 5,   "fichas": 350.0, "horas": 0.0, "tokens": 2},
+	{"cantidad": 10,  "fichas": 500.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 20,  "fichas": 0.0,   "horas": 0.0, "tokens": 5},
+	{"cantidad": 30,  "fichas": 0.0,   "horas": 0.0, "tokens": 8},
+	{"cantidad": 50,  "fichas": 0.0,   "horas": 0.0, "tokens": 15},
+	{"cantidad": 100, "fichas": 0.0,   "horas": 0.0, "tokens": 30},
+]
+# Copa (Bloque post-v0.7.1, parte 5) — copas ganadas de por vida
+# (copa_trofeos_totales). Categoría nueva, separada de los trofeos de Liga.
+const HITOS_COPA_TROFEOS: Array = [
+	{"cantidad": 1,  "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,  "fichas": 0.0,   "horas": 0.0, "tokens": 2},
+	{"cantidad": 5,  "fichas": 0.0,   "horas": 0.0, "tokens": 4},
+	{"cantidad": 10, "fichas": 0.0,   "horas": 0.0, "tokens": 8},
+	{"cantidad": 20, "fichas": 0.0,   "horas": 0.0, "tokens": 15},
+]
+# Prestigio (Bloque post-v0.7.1, parte 5) — veces prestigiado
+# (nivel_prestigio). El primer prestigio ya da 5 tokens por sí solo
+# (TOKENS_POR_PRESTIGIO); este hito de "cantidad: 1" es un extra aparte,
+# no un duplicado de esa recompensa.
+const HITOS_PRESTIGIO: Array = [
+	{"cantidad": 1,  "fichas": 0.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 3,  "fichas": 0.0, "horas": 0.0, "tokens": 5},
+	{"cantidad": 5,  "fichas": 0.0, "horas": 0.0, "tokens": 8},
+	{"cantidad": 10, "fichas": 0.0, "horas": 0.0, "tokens": 15},
+	{"cantidad": 20, "fichas": 0.0, "horas": 0.0, "tokens": 30},
+]
+# Fichas históricas de por vida (Bloque Logros ampliado, parte 2) — usa
+# fichas_historicas_totales, que NUNCA baja (ni al gastar ni al
+# prestigiar). Solo tokens: premiar con fichas un hito medido en fichas
+# sería circular y no aporta nada.
+const HITOS_FICHAS_TOTALES: Array = [
+	{"cantidad": 10_000,        "fichas": 0.0, "horas": 0.0, "tokens": 1},
+	{"cantidad": 100_000,       "fichas": 0.0, "horas": 0.0, "tokens": 2},
+	{"cantidad": 1_000_000,     "fichas": 0.0, "horas": 0.0, "tokens": 4},
+	{"cantidad": 10_000_000,    "fichas": 0.0, "horas": 0.0, "tokens": 8},
+	{"cantidad": 100_000_000,   "fichas": 0.0, "horas": 0.0, "tokens": 16},
+	{"cantidad": 1_000_000_000, "fichas": 0.0, "horas": 0.0, "tokens": 32},
+]
+# Ediciones de Copa ganadas SEGUIDAS (copa_racha_finales_maxima). Se
+# rompe en cuanto se pierde una ronda cualquiera, no hace falta perder
+# la final para que se resetee.
+const HITOS_RACHA_COPA: Array = [
+	{"cantidad": 2, "fichas": 0.0, "horas": 0.0, "tokens": 3},
+	{"cantidad": 3, "fichas": 0.0, "horas": 0.0, "tokens": 6},
+	{"cantidad": 5, "fichas": 0.0, "horas": 0.0, "tokens": 12},
+	{"cantidad": 8, "fichas": 0.0, "horas": 0.0, "tokens": 24},
+]
+# Edificios de Estadio en su nivel TOPE a la vez (de 10 posibles). Usa
+# el tope real de cada edificio (30 en Gradas Norte/Sur, 50 en el
+# resto), no un 50 fijo para todos — ver _contar_edificios_max().
+const HITOS_ESTADIO_SIMULTANEO: Array = [
+	{"cantidad": 1,  "fichas": 0.0, "horas": 0.0, "tokens": 2},
+	{"cantidad": 3,  "fichas": 0.0, "horas": 0.0, "tokens": 5},
+	{"cantidad": 5,  "fichas": 0.0, "horas": 0.0, "tokens": 10},
+	{"cantidad": 10, "fichas": 0.0, "horas": 0.0, "tokens": 20},
 ]
 
 # Cada categoría lleva DOS arrays de booleanos en vez de uno:
@@ -768,20 +876,20 @@ const HITOS_TROFEOS: Array = [
 # "reclamados"   -> ya ha pulsado "Reclamar" y ya se le ha pagado.
 # Antes del Bloque 4 (parte 2) solo existía "reclamados" y el premio se
 # daba solo; ahora hace falta la acción del jugador.
-var hitos_ascensos_disponibles: Array = [false, false, false, false]
-var hitos_ascensos_reclamados: Array  = [false, false, false, false]
+var hitos_ascensos_disponibles: Array = [false, false, false, false, false, false, false, false]
+var hitos_ascensos_reclamados: Array  = [false, false, false, false, false, false, false, false]
 
-var hitos_fichajes_disponibles: Array = [false, false, false]
-var hitos_fichajes_reclamados: Array  = [false, false, false]
+var hitos_fichajes_disponibles: Array = [false, false, false, false, false, false]
+var hitos_fichajes_reclamados: Array  = [false, false, false, false, false, false]
 
-var hitos_partidos_disponibles: Array = [false, false, false]
-var hitos_partidos_reclamados: Array  = [false, false, false]
+var hitos_partidos_disponibles: Array = [false, false, false, false, false, false]
+var hitos_partidos_reclamados: Array  = [false, false, false, false, false, false]
 
-var hitos_racha_disponibles: Array = [false, false, false, false]
-var hitos_racha_reclamados: Array  = [false, false, false, false]
+var hitos_racha_disponibles: Array = [false, false, false, false, false]
+var hitos_racha_reclamados: Array  = [false, false, false, false, false]
 
-var hitos_login_disponibles: Array = [false, false, false, false]
-var hitos_login_reclamados: Array  = [false, false, false, false]
+var hitos_login_disponibles: Array = [false, false, false, false, false, false, false]
+var hitos_login_reclamados: Array  = [false, false, false, false, false, false, false]
 
 var hitos_estadio_disponibles: Array = [false, false, false]
 var hitos_estadio_reclamados: Array  = [false, false, false]
@@ -789,8 +897,24 @@ var hitos_estadio_reclamados: Array  = [false, false, false]
 var hitos_video_disponibles: Array = [false, false, false, false, false]
 var hitos_video_reclamados: Array  = [false, false, false, false, false]
 
-var hitos_trofeos_disponibles: Array = [false, false, false, false, false]
-var hitos_trofeos_reclamados: Array  = [false, false, false, false, false]
+var hitos_trofeos_disponibles: Array = [false, false, false, false, false, false, false, false]
+var hitos_trofeos_reclamados: Array  = [false, false, false, false, false, false, false, false]
+
+# Bloque post-v0.7.1 (parte 5) — categorías nuevas: Copa y Prestigio
+var hitos_copa_trofeos_disponibles: Array = [false, false, false, false, false]
+var hitos_copa_trofeos_reclamados: Array  = [false, false, false, false, false]
+
+var hitos_prestigio_disponibles: Array = [false, false, false, false, false]
+var hitos_prestigio_reclamados: Array  = [false, false, false, false, false]
+
+var hitos_fichas_disponibles: Array = [false, false, false, false, false, false]
+var hitos_fichas_reclamados: Array  = [false, false, false, false, false, false]
+
+var hitos_racha_copa_disponibles: Array = [false, false, false, false]
+var hitos_racha_copa_reclamados: Array  = [false, false, false, false]
+
+var hitos_estadio_simultaneo_disponibles: Array = [false, false, false, false]
+var hitos_estadio_simultaneo_reclamados: Array  = [false, false, false, false]
 
 # ─────────────────────────────────────────
 #  SEÑALES
@@ -904,7 +1028,9 @@ func _on_idle_tick() -> void:
 # ─────────────────────────────────────────
 func añadir_fichas(cantidad: float) -> void:
 	fichas += cantidad
+	fichas_historicas_totales += cantidad
 	emit_signal("fichas_actualizadas", fichas)
+	_comprobar_logros_fichas_totales()
 
 
 func gastar_fichas(cantidad: float) -> bool:
@@ -1339,8 +1465,8 @@ func prestigiar() -> bool:
 	if not puede_prestigiar():
 		return false
 
-	# Reset de equipo y economía
-	overall_equipo = 45
+	# Reset de división y economía. overall_equipo NO se fija aquí — se
+	# calcula más abajo, después de subir nivel_prestigio (ver fix debajo).
 	nivel_division = 1
 	fichas         = 0.0
 
@@ -1369,13 +1495,6 @@ func prestigiar() -> bool:
 	# con overall gratis de la plantilla vieja
 	plantilla.clear()
 
-	# Fix post-v0.7.1: sin esto, Mercado y Estadio se quedaban en la UI
-	# con los datos calculados sobre el overall/nivel ANTERIOR al reset,
-	# hasta que les tocara su rotación/mejora por separado.
-	generar_mercado()
-	generar_mercado_premium()
-	emit_signal("estadio_mejorado", "Estadio", 1)  # fuerza repintado completo del Estadio en la UI
-
 	# Reset de la temporada EN CURSO (vuelves a división 1 con marcador
 	# limpio); NO se toca "temporada" (contador de por vida, sigue
 	# subiendo) ni "mejor_division_alcanzada" (récord histórico)
@@ -1387,17 +1506,33 @@ func prestigiar() -> bool:
 	goles_favor        = 0
 	goles_contra       = 0
 	racha_actual       = 0
-	_generar_rivales()
 
 	var era_primer_prestigio: bool = nivel_prestigio == 0
 
-	# Fix post-v0.7.1: nivel_prestigio sube ANTES de generar el calendario,
-	# para que _generar_calendario_temporada() ya vea el nivel correcto y
-	# programe turnos de Copa desde la primerísima temporada tras
-	# prestigiar (antes se generaba el calendario con nivel_prestigio
-	# todavía en su valor viejo, y la Copa no aparecía hasta la 2ª temporada).
+	# Ganancias de prestigio — nivel_prestigio sube AQUÍ, antes de calcular
+	# overall_equipo, generar rivales, el Mercado y el calendario de la
+	# temporada. Todo lo que dependa del nivel de prestigio tiene que
+	# calcularse DESPUÉS de este punto, o usará el nivel viejo (el bug que
+	# arreglamos: rivales generados con el prestigio de antes de subir).
 	nivel_prestigio += 1
 	tokens          += TOKENS_POR_PRESTIGIO
+	_comprobar_logros_prestigio()
+
+	# Fix post-v0.7.1 (parte 3): overall_equipo ya no vuelve a un 45 fijo,
+	# sube un poco con cada ciclo de prestigio (mitad que los rivales) para
+	# que la primera división no se vuelva progresivamente imposible.
+	overall_equipo = 45 + nivel_prestigio * BONUS_OVR_INICIAL_POR_PRESTIGIO
+
+	_generar_rivales()
+
+	# Fix post-v0.7.1: sin esto, Mercado y Estadio se quedaban en la UI
+	# con los datos calculados sobre el overall/nivel ANTERIOR al reset,
+	# hasta que les tocara su rotación/mejora por separado. Van DESPUÉS de
+	# fijar overall_equipo, para que los precios generados ya sean los
+	# correctos del nuevo ciclo.
+	generar_mercado()
+	generar_mercado_premium()
+	emit_signal("estadio_mejorado", "Estadio", 1)  # fuerza repintado completo del Estadio en la UI
 
 	_generar_calendario_temporada()
 
@@ -1413,27 +1548,6 @@ func prestigiar() -> bool:
 
 	guardar()
 	return true
-
-# ─────────────────────────────────────────
-#  DEBUG — atajo de prueba (quitar cuando ya no lo necesites)
-# ─────────────────────────────────────────
-# Pulsa F9 en cualquier pantalla del juego para forzar el Prestigio sin
-# tener que jugar hasta ser campeón de Primera División I. Solo funciona
-# en builds de depuración (OS.is_debug_build()): en un build de release
-# (el que subirías a la Play Store) esta tecla no hace nada, así que no
-# hay riesgo de que un jugador real la pulse sin querer. Aun así, es
-# buena práctica borrar este bloque entero cuando termines de probar,
-# para no dejar código de desarrollo dando vueltas en el proyecto.
-func _input(event: InputEvent) -> void:
-	if not OS.is_debug_build():
-		return
-	if event is InputEventKey and event.pressed and event.keycode == KEY_F9:
-		debug_forzar_prestigio()
-
-func debug_forzar_prestigio() -> void:
-	ha_sido_campeon_max = true
-	prestigiar()
-	print("[DEBUG] Prestigio forzado. nivel_prestigio = %d" % nivel_prestigio)
 
 
 # ─────────────────────────────────────────
@@ -1554,7 +1668,6 @@ func nueva_temporada() -> void:
 	_generar_rivales()
 	_generar_calendario_temporada()
 	guardar()
-
 
 # ─────────────────────────────────────────
 #  MERCADO NORMAL
@@ -1982,6 +2095,13 @@ func _comprobar_logros_ascensos() -> void:
 func _comprobar_logros_trofeos() -> void:
 	_comprobar_hitos("trofeos", trofeos, HITOS_TROFEOS, hitos_trofeos_disponibles, hitos_trofeos_reclamados)
 
+# Bloque post-v0.7.1 (parte 5) — Copa y Prestigio
+func _comprobar_logros_copa() -> void:
+	_comprobar_hitos("copa_trofeos", copa_trofeos_totales, HITOS_COPA_TROFEOS, hitos_copa_trofeos_disponibles, hitos_copa_trofeos_reclamados)
+
+func _comprobar_logros_prestigio() -> void:
+	_comprobar_hitos("prestigio", nivel_prestigio, HITOS_PRESTIGIO, hitos_prestigio_disponibles, hitos_prestigio_reclamados)
+
 func _comprobar_logros_fichajes() -> void:
 	_comprobar_hitos("fichajes", jugadores_fichados_total, HITOS_FICHAJES, hitos_fichajes_disponibles, hitos_fichajes_reclamados)
 
@@ -2006,9 +2126,42 @@ func _comprobar_logros_estadio() -> void:
 	]
 	var nivel_max: int  = niveles.max()
 	_comprobar_hitos("estadio", nivel_max, HITOS_ESTADIO, hitos_estadio_disponibles, hitos_estadio_reclamados)
+	# Se llama desde los mismos 10 sitios donde se mejora cualquier
+	# edificio, así que aprovechamos para comprobar también el hito de
+	# "edificios al tope a la vez" en el mismo punto, sin tocar cada
+	# función de mejora una por una.
+	_comprobar_logros_estadio_simultaneo()
 
 func _comprobar_logros_videos() -> void:
 	_comprobar_hitos("videos", videos_vistos_total, HITOS_VIDEOS, hitos_video_disponibles, hitos_video_reclamados)
+
+# Bloque Logros ampliado (parte 2) — fichas históricas de por vida
+func _comprobar_logros_fichas_totales() -> void:
+	_comprobar_hitos("fichas_totales", int(fichas_historicas_totales), HITOS_FICHAS_TOTALES, hitos_fichas_disponibles, hitos_fichas_reclamados)
+
+# Bloque Logros ampliado (parte 2) — finales de Copa ganadas seguidas
+func _comprobar_logros_racha_copa() -> void:
+	_comprobar_hitos("racha_copa", copa_racha_finales_maxima, HITOS_RACHA_COPA, hitos_racha_copa_disponibles, hitos_racha_copa_reclamados)
+
+# Bloque Logros ampliado (parte 2) — cuántos de los 10 edificios están
+# en su nivel TOPE a la vez ahora mismo. Usa el tope real de cada uno
+# (Gradas Norte/Sur topan en 30, el resto en 50), no un 50 fijo.
+func _contar_edificios_max() -> int:
+	var total: int = 0
+	if esta_nivel_maximo(gradas_norte_nivel, NIVEL_MAXIMO_GRADAS_FONDO): total += 1
+	if esta_nivel_maximo(gradas_sur_nivel, NIVEL_MAXIMO_GRADAS_FONDO): total += 1
+	if esta_nivel_maximo(gradas_este_nivel, NIVEL_MAXIMO_GRADAS_LATERAL): total += 1
+	if esta_nivel_maximo(gradas_oeste_nivel, NIVEL_MAXIMO_GRADAS_LATERAL): total += 1
+	if esta_nivel_maximo(tienda_nivel): total += 1
+	if esta_nivel_maximo(cafeteria_nivel): total += 1
+	if esta_nivel_maximo(sala_prensa_nivel): total += 1
+	if esta_nivel_maximo(palco_vip_nivel): total += 1
+	if esta_nivel_maximo(academia_nivel): total += 1
+	if esta_nivel_maximo(entrenador_nivel): total += 1
+	return total
+
+func _comprobar_logros_estadio_simultaneo() -> void:
+	_comprobar_hitos("estadio_simultaneo", _contar_edificios_max(), HITOS_ESTADIO_SIMULTANEO, hitos_estadio_simultaneo_disponibles, hitos_estadio_simultaneo_reclamados)
 
 # Devuelve las 3 listas (tabla de hitos, disponibles, reclamados) de una
 # categoría a partir de su nombre. Lo usan reclamar_logro() y la UI para
@@ -2031,6 +2184,16 @@ func _obtener_tablas_categoria(categoria: String) -> Dictionary:
 			return {"hitos": HITOS_ESTADIO, "disponibles": hitos_estadio_disponibles, "reclamados": hitos_estadio_reclamados}
 		"videos":
 			return {"hitos": HITOS_VIDEOS, "disponibles": hitos_video_disponibles, "reclamados": hitos_video_reclamados}
+		"copa_trofeos":
+			return {"hitos": HITOS_COPA_TROFEOS, "disponibles": hitos_copa_trofeos_disponibles, "reclamados": hitos_copa_trofeos_reclamados}
+		"prestigio":
+			return {"hitos": HITOS_PRESTIGIO, "disponibles": hitos_prestigio_disponibles, "reclamados": hitos_prestigio_reclamados}
+		"fichas_totales":
+			return {"hitos": HITOS_FICHAS_TOTALES, "disponibles": hitos_fichas_disponibles, "reclamados": hitos_fichas_reclamados}
+		"racha_copa":
+			return {"hitos": HITOS_RACHA_COPA, "disponibles": hitos_racha_copa_disponibles, "reclamados": hitos_racha_copa_reclamados}
+		"estadio_simultaneo":
+			return {"hitos": HITOS_ESTADIO_SIMULTANEO, "disponibles": hitos_estadio_simultaneo_disponibles, "reclamados": hitos_estadio_simultaneo_reclamados}
 		_:
 			return {}
 
@@ -2071,6 +2234,11 @@ func contar_logros_disponibles() -> int:
 	total += hitos_login_disponibles.count(true)
 	total += hitos_estadio_disponibles.count(true)
 	total += hitos_video_disponibles.count(true)
+	total += hitos_copa_trofeos_disponibles.count(true)
+	total += hitos_prestigio_disponibles.count(true)
+	total += hitos_fichas_disponibles.count(true)
+	total += hitos_racha_copa_disponibles.count(true)
+	total += hitos_estadio_simultaneo_disponibles.count(true)
 	return total
 
 
@@ -2289,6 +2457,22 @@ func guardar() -> void:
 		# Bloque 4.5 — Trofeos
 		"hitos_trofeos_disponibles": hitos_trofeos_disponibles,
 		"hitos_trofeos_reclamados":  hitos_trofeos_reclamados,
+		# Bloque post-v0.7.1 (parte 5) — Copa y Prestigio (logros)
+		"hitos_copa_trofeos_disponibles": hitos_copa_trofeos_disponibles,
+		"hitos_copa_trofeos_reclamados":  hitos_copa_trofeos_reclamados,
+		"hitos_prestigio_disponibles":    hitos_prestigio_disponibles,
+		"hitos_prestigio_reclamados":     hitos_prestigio_reclamados,
+		# Bloque Logros ampliado (parte 2) — fichas históricas, racha de
+		# Copa y edificios al tope a la vez
+		"fichas_historicas_totales":  fichas_historicas_totales,
+		"copa_racha_finales_actual":  copa_racha_finales_actual,
+		"copa_racha_finales_maxima":  copa_racha_finales_maxima,
+		"hitos_fichas_disponibles":   hitos_fichas_disponibles,
+		"hitos_fichas_reclamados":    hitos_fichas_reclamados,
+		"hitos_racha_copa_disponibles": hitos_racha_copa_disponibles,
+		"hitos_racha_copa_reclamados":  hitos_racha_copa_reclamados,
+		"hitos_estadio_simultaneo_disponibles": hitos_estadio_simultaneo_disponibles,
+		"hitos_estadio_simultaneo_reclamados":  hitos_estadio_simultaneo_reclamados,
 		# Bloque 2 — Prestigio
 		"nivel_prestigio":     nivel_prestigio,
 		"ha_sido_campeon_max": ha_sido_campeon_max,
@@ -2316,6 +2500,7 @@ func guardar() -> void:
 		"copa_rondas_perdidas_totales": copa_rondas_perdidas_totales,
 		"copa_goles_favor_totales":     copa_goles_favor_totales,
 		"copa_goles_contra_totales":    copa_goles_contra_totales,
+		"copa_historial_temporada":     copa_historial_temporada,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -2399,25 +2584,43 @@ func cargar() -> void:
 	racha_login_actual         = datos.get("racha_login_actual", 0)
 	racha_login_maxima         = datos.get("racha_login_maxima", 0)
 
-	hitos_ascensos_disponibles = datos.get("hitos_ascensos_disponibles", [false, false, false, false])
-	hitos_ascensos_reclamados  = datos.get("hitos_ascensos_reclamados", [false, false, false, false])
-	hitos_fichajes_disponibles = datos.get("hitos_fichajes_disponibles", [false, false, false])
-	hitos_fichajes_reclamados  = datos.get("hitos_fichajes_reclamados", [false, false, false])
-	hitos_partidos_disponibles = datos.get("hitos_partidos_disponibles", [false, false, false])
-	hitos_partidos_reclamados  = datos.get("hitos_partidos_reclamados", [false, false, false])
+	hitos_ascensos_disponibles = datos.get("hitos_ascensos_disponibles", [false, false, false, false, false, false, false, false])
+	hitos_ascensos_reclamados  = datos.get("hitos_ascensos_reclamados", [false, false, false, false, false, false, false, false])
+	hitos_fichajes_disponibles = datos.get("hitos_fichajes_disponibles", [false, false, false, false, false, false])
+	hitos_fichajes_reclamados  = datos.get("hitos_fichajes_reclamados", [false, false, false, false, false, false])
+	hitos_partidos_disponibles = datos.get("hitos_partidos_disponibles", [false, false, false, false, false, false])
+	hitos_partidos_reclamados  = datos.get("hitos_partidos_reclamados", [false, false, false, false, false, false])
 	# Bloque 4.5: tabla de racha ampliada de 3 a 4 hitos (5/10/20/50).
 	# Sin migración especial — si vienes de un save de antes de este
 	# cambio, borra user://savegame.json antes de probar.
-	hitos_racha_disponibles    = datos.get("hitos_racha_disponibles", [false, false, false, false])
-	hitos_racha_reclamados     = datos.get("hitos_racha_reclamados", [false, false, false, false])
-	hitos_login_disponibles    = datos.get("hitos_login_disponibles", [false, false, false, false])
-	hitos_login_reclamados     = datos.get("hitos_login_reclamados", [false, false, false, false])
+	hitos_racha_disponibles    = datos.get("hitos_racha_disponibles", [false, false, false, false, false])
+	hitos_racha_reclamados     = datos.get("hitos_racha_reclamados", [false, false, false, false, false])
+	hitos_login_disponibles    = datos.get("hitos_login_disponibles", [false, false, false, false, false, false, false])
+	hitos_login_reclamados     = datos.get("hitos_login_reclamados", [false, false, false, false, false, false, false])
 	hitos_estadio_disponibles  = datos.get("hitos_estadio_disponibles", [false, false, false])
 	hitos_estadio_reclamados   = datos.get("hitos_estadio_reclamados", [false, false, false])
 
 	# Bloque 4.5 — Trofeos (categoría nueva, no existe en saves antiguos)
-	hitos_trofeos_disponibles = datos.get("hitos_trofeos_disponibles", [false, false, false, false, false])
-	hitos_trofeos_reclamados  = datos.get("hitos_trofeos_reclamados", [false, false, false, false, false])
+	hitos_trofeos_disponibles = datos.get("hitos_trofeos_disponibles", [false, false, false, false, false, false, false, false])
+	hitos_trofeos_reclamados  = datos.get("hitos_trofeos_reclamados", [false, false, false, false, false, false, false, false])
+
+	# Bloque post-v0.7.1 (parte 5) — Copa y Prestigio (logros, categorías nuevas)
+	hitos_copa_trofeos_disponibles = datos.get("hitos_copa_trofeos_disponibles", [false, false, false, false, false])
+	hitos_copa_trofeos_reclamados  = datos.get("hitos_copa_trofeos_reclamados", [false, false, false, false, false])
+	hitos_prestigio_disponibles    = datos.get("hitos_prestigio_disponibles", [false, false, false, false, false])
+	hitos_prestigio_reclamados     = datos.get("hitos_prestigio_reclamados", [false, false, false, false, false])
+
+	# Bloque Logros ampliado (parte 2) — fichas históricas, racha de Copa
+	# y edificios al tope a la vez (categorías nuevas, no existen en saves antiguos)
+	fichas_historicas_totales = datos.get("fichas_historicas_totales", fichas)
+	copa_racha_finales_actual = datos.get("copa_racha_finales_actual", 0)
+	copa_racha_finales_maxima = datos.get("copa_racha_finales_maxima", 0)
+	hitos_fichas_disponibles  = datos.get("hitos_fichas_disponibles", [false, false, false, false, false, false])
+	hitos_fichas_reclamados   = datos.get("hitos_fichas_reclamados", [false, false, false, false, false, false])
+	hitos_racha_copa_disponibles = datos.get("hitos_racha_copa_disponibles", [false, false, false, false])
+	hitos_racha_copa_reclamados  = datos.get("hitos_racha_copa_reclamados", [false, false, false, false])
+	hitos_estadio_simultaneo_disponibles = datos.get("hitos_estadio_simultaneo_disponibles", [false, false, false, false])
+	hitos_estadio_simultaneo_reclamados  = datos.get("hitos_estadio_simultaneo_reclamados", [false, false, false, false])
 
 	# Bloque 2 — Prestigio (no existe en saves antiguos)
 	nivel_prestigio     = datos.get("nivel_prestigio", 0)
@@ -2454,6 +2657,7 @@ func cargar() -> void:
 	copa_rondas_perdidas_totales = datos.get("copa_rondas_perdidas_totales", 0)
 	copa_goles_favor_totales     = datos.get("copa_goles_favor_totales", 0)
 	copa_goles_contra_totales    = datos.get("copa_goles_contra_totales", 0)
+	copa_historial_temporada     = datos.get("copa_historial_temporada", [])
 
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
