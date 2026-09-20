@@ -33,6 +33,12 @@ var jugadores_container: VBoxContainer
 # toda la lista (mismo patrón que _actualizar_botones() en EstadioTab).
 var botones_entrenar: Array = []
 
+# Bloque "Fichajes — cooldown de venta" (post-v0.8.0): mismo patrón que
+# botones_entrenar, pero para refrescar el texto/estado del botón
+# "Vender" mientras dura el cooldown de 12h, sin reconstruir toda la lista.
+var botones_vender: Array = []
+var timer_vender: Timer
+
 
 func _ready() -> void:
 	# Toda la UI se construye por código, igual que en ClubTab.gd.
@@ -69,6 +75,15 @@ func _ready() -> void:
 	jugadores_container.add_theme_constant_override("separation", 10)
 	vbox.add_child(jugadores_container)
 
+	# Cooldown de venta medido en horas: no hace falta refrescar cada
+	# segundo (como el countdown de vídeos, que sí es en minutos). Cada
+	# 30s es de sobra para que el texto "Xh Xm" se sienta al día.
+	timer_vender = Timer.new()
+	timer_vender.wait_time = 30.0
+	timer_vender.autostart = true
+	timer_vender.timeout.connect(_actualizar_botones_vender)
+	add_child(timer_vender)
+
 	GameManager.plantilla_actualizada.connect(_construir_lista)
 	GameManager.overall_actualizado.connect(func(_o): _actualizar_overall_label())
 	GameManager.fichas_actualizadas.connect(func(_f): _actualizar_botones_entrenar())
@@ -99,6 +114,7 @@ func _construir_lista() -> void:
 	for child in jugadores_container.get_children():
 		child.queue_free()
 	botones_entrenar.clear()
+	botones_vender.clear()
 
 	if GameManager.plantilla.is_empty():
 		var contenedor_vacio := VBoxContainer.new()
@@ -230,11 +246,18 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	tarjeta.add_child(btn_entrenar)
 
 	# ── Botón Vender ─────────────────────────────────────────────────────
+	# Bloque "Fichajes — cooldown de venta" (post-v0.8.0): no se puede
+	# vender hasta 12h después de fichar (COOLDOWN_VENTA_JUGADOR_SEGUNDOS),
+	# para que fichar-vender-repetir deje de ser un grind gratis del
+	# hito de fichajes. Mientras dura, el botón queda deshabilitado y
+	# muestra cuánto falta, en vez de no hacer nada al pulsarlo.
 	var btn_vender := Button.new()
-	btn_vender.text = "Vender"
 	btn_vender.custom_minimum_size = Vector2(80, 40)
+	_actualizar_texto_boton_vender(btn_vender, indice)
 	btn_vender.pressed.connect(_confirmar_venta.bind(indice))
 	tarjeta.add_child(btn_vender)
+
+	botones_vender.append({"boton": btn_vender, "indice": indice})
 
 	return tarjeta
 
@@ -249,6 +272,8 @@ func _on_entrenar_pressed(indice: int) -> void:
 func _confirmar_venta(indice: int) -> void:
 	if indice < 0 or indice >= GameManager.plantilla.size():
 		return
+	if not GameManager.puede_vender_jugador(indice):
+		return  # por seguridad; el botón ya debería estar deshabilitado
 	var jugador: Dictionary = GameManager.plantilla[indice]
 	var reembolso: float    = jugador.get("precio_pagado", 0.0) * GameManager.PORCENTAJE_REEMBOLSO_VENTA
 
@@ -279,6 +304,29 @@ func _actualizar_botones_entrenar() -> void:
 			continue
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
 		item["boton"].disabled = GameManager.fichas < coste
+
+
+# Texto/estado del botón Vender según el cooldown de 12h. Se reutiliza
+# tanto al crear la tarjeta como al refrescar por el timer periódico.
+func _actualizar_texto_boton_vender(boton: Button, indice: int) -> void:
+	if GameManager.puede_vender_jugador(indice):
+		boton.text     = "Vender"
+		boton.disabled = false
+	else:
+		var segundos: int = GameManager.segundos_para_poder_vender(indice)
+		boton.text     = "Vender\n(%dh %02dm)" % [segundos / 3600, (segundos % 3600) / 60]
+		boton.disabled = true
+
+
+# Llamado por timer_vender cada 30s: refresca solo el texto/estado de los
+# botones Vender ya existentes, sin reconstruir la lista entera (mismo
+# patrón que _actualizar_botones_entrenar()).
+func _actualizar_botones_vender() -> void:
+	for item in botones_vender:
+		var indice: int = item["indice"]
+		if indice < 0 or indice >= GameManager.plantilla.size():
+			continue
+		_actualizar_texto_boton_vender(item["boton"], indice)
 
 
 # ─────────────────────────────────────────
