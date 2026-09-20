@@ -5,7 +5,9 @@ extends PanelContainer
 @onready var puntos_label: Label                    = $VBoxContainer/PuntosLabel
 @onready var jugar_button: Button                   = $VBoxContainer/JugarButton
 @onready var resultado_label: Label                 = $VBoxContainer/ResultadoLabel
-@onready var clasificacion_container: GridContainer = $VBoxContainer/ClasificacionContainer
+@onready var vbox_container: VBoxContainer          = $VBoxContainer
+@onready var clasificacion_scroll: ScrollContainer  = $VBoxContainer/ClasificacionScroll
+@onready var clasificacion_container: GridContainer = $VBoxContainer/ClasificacionScroll/ClasificacionContainer
 
 var _popup_fin: PanelContainer = null
 
@@ -30,14 +32,17 @@ func _ready() -> void:
 	style.content_margin_bottom = 8
 	add_theme_stylebox_override("panel", style)
 
-	# ── Header "CLASIFICACIÓN" encima del GridContainer ────────────────────
-	var vbox = clasificacion_container.get_parent()
-	if not vbox.get_node_or_null("ClasificacionHeader"):
+	# ── Header "CLASIFICACIÓN" encima del ScrollContainer ──────────────────
+	# Fix bug tabs: antes se colgaba del padre directo de clasificacion_container
+	# (que era la misma VBoxContainer). Ahora que la tabla vive dentro de un
+	# ScrollContainer, el header se ancla explícitamente a vbox_container para
+	# que quede FIJO (no haga scroll junto con las filas de equipos).
+	if not vbox_container.get_node_or_null("ClasificacionHeader"):
 		var header = Label.new()
 		header.name = "ClasificacionHeader"
 		header.text = "CLASIFICACIÓN"
-		vbox.add_child(header)
-		vbox.move_child(header, clasificacion_container.get_index())
+		vbox_container.add_child(header)
+		vbox_container.move_child(header, clasificacion_scroll.get_index())
 	# ──────────────────────────────────────────────────────────────────────
 
 	# PUNTO 9 — La tabla debe ocupar todo el ancho disponible, no solo el
