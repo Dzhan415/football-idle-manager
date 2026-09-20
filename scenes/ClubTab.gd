@@ -621,14 +621,20 @@ func _construir_seccion_video(parent: VBoxContainer) -> void:
 	_actualizar_estado_video()
 
 
+# Bloque "Lotes de fichas" — ya no muestra el histórico de por vida
+# (videos_vistos_total se eliminó: no tiene ningún hito ni logro que lo
+# consulte), solo el contador diario, que es el único dato relevante
+# para el jugador ahora mismo.
 func _actualizar_video_progreso_label() -> void:
-	video_progreso_label.text = "🎬 Vídeos vistos: %d   ·   Hoy: %d/%d" % [
-		GameManager.videos_vistos_total,
+	video_progreso_label.text = "🎬 Vídeos hoy: %d/%d" % [
 		GameManager.videos_vistos_hoy,
 		GameManager.VIDEOS_MAXIMOS_DIA
 	]
 
 
+# Bloque "Lotes de fichas" — al llegar al tope diario, en vez de un
+# bloqueo mudo ("Máximo diario alcanzado") se informa cuánto falta para
+# el reset de medianoche, usando segundos_para_reset_diario().
 func _actualizar_estado_video() -> void:
 	if GameManager.puede_ver_video():
 		btn_ver_video.disabled = false
@@ -636,7 +642,8 @@ func _actualizar_estado_video() -> void:
 	else:
 		btn_ver_video.disabled = true
 		if GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
-			btn_ver_video.text = "Máximo diario alcanzado"
+			var segundos: int = GameManager.segundos_para_reset_diario()
+			btn_ver_video.text = "Vuelve en %dh %02dm" % [segundos / 3600, (segundos % 3600) / 60]
 		else:
 			var segundos: int = GameManager.segundos_para_siguiente_video()
 			btn_ver_video.text = "Disponible en %02d:%02d" % [segundos / 60, segundos % 60]
@@ -651,7 +658,6 @@ func _on_pulsar_ver_video() -> void:
 func _on_video_visto(_fichas_ganadas: float) -> void:
 	_actualizar_video_progreso_label()
 	_actualizar_estado_video()
-	_refrescar_logros()
 
 
 # ─────────────────────────────────────────
@@ -720,17 +726,6 @@ func _on_prestigio_realizado(_nuevo_nivel: int) -> void:
 # ─────────────────────────────────────────
 #  LOGROS
 # ─────────────────────────────────────────
-func _nivel_max_estadio() -> int:
-	var niveles: Array = [
-		GameManager.gradas_norte_nivel, GameManager.gradas_sur_nivel,
-		GameManager.gradas_este_nivel, GameManager.gradas_oeste_nivel,
-		GameManager.tienda_nivel, GameManager.cafeteria_nivel,
-		GameManager.sala_prensa_nivel, GameManager.palco_vip_nivel,
-		GameManager.academia_nivel, GameManager.entrenador_nivel,
-	]
-	return niveles.max()
-
-
 func _actualizar_banner_reclamar() -> void:
 	var pendientes: int = GameManager.contar_logros_disponibles()
 	if pendientes <= 0:
@@ -750,19 +745,34 @@ func _refrescar_logros() -> void:
 	# "categoria" tiene que coincidir con las claves que entiende
 	# GameManager._obtener_tablas_categoria(), porque es lo que le
 	# pasamos a reclamar_logro() cuando se pulsa el botón.
+	#
+	# Bloque Logros revisado: se retiran "Fichas históricas" y "Vídeos
+	# vistos" (dependían de contadores puramente pasivos/publicitarios,
+	# sin decisión real del jugador). "Estadio" y "Edificios al tope a la
+	# vez" se fusionan en una sola categoría ("Progreso de Estadio"). Se
+	# añade "Ojeador de Estrellas" en Plantilla.
 	var categorias: Array = [
 		{"nombre": "🏆 Progreso de club", "subs": [
 			{"titulo": "Ascensos", "categoria": "ascensos", "hitos": GameManager.HITOS_ASCENSOS,
 			 "disponibles": GameManager.hitos_ascensos_disponibles, "reclamados": GameManager.hitos_ascensos_reclamados,
 			 "actual": GameManager.ascensos_totales, "unidad": "ascensos"},
-			{"titulo": "Trofeos", "categoria": "trofeos", "hitos": GameManager.HITOS_TROFEOS,
+			{"titulo": "Trofeos de Liga", "categoria": "trofeos", "hitos": GameManager.HITOS_TROFEOS,
 			 "disponibles": GameManager.hitos_trofeos_disponibles, "reclamados": GameManager.hitos_trofeos_reclamados,
-			 "actual": GameManager.trofeos, "unidad": "trofeos"}
+			 "actual": GameManager.trofeos, "unidad": "trofeos"},
+			{"titulo": "Trofeos de Copa", "categoria": "copa_trofeos", "hitos": GameManager.HITOS_COPA_TROFEOS,
+			 "disponibles": GameManager.hitos_copa_trofeos_disponibles, "reclamados": GameManager.hitos_copa_trofeos_reclamados,
+			 "actual": GameManager.copa_trofeos_totales, "unidad": "copas"},
+			{"titulo": "Nivel de Prestigio", "categoria": "prestigio", "hitos": GameManager.HITOS_PRESTIGIO,
+			 "disponibles": GameManager.hitos_prestigio_disponibles, "reclamados": GameManager.hitos_prestigio_reclamados,
+			 "actual": GameManager.nivel_prestigio, "unidad": "prestigios"}
 		]},
 		{"nombre": "👥 Plantilla", "subs": [
 			{"titulo": "Jugadores fichados", "categoria": "fichajes", "hitos": GameManager.HITOS_FICHAJES,
 			 "disponibles": GameManager.hitos_fichajes_disponibles, "reclamados": GameManager.hitos_fichajes_reclamados,
-			 "actual": GameManager.jugadores_fichados_total, "unidad": "jugadores"}
+			 "actual": GameManager.jugadores_fichados_total, "unidad": "jugadores"},
+			{"titulo": "Ojeador de Estrellas", "categoria": "ojeador_estrellas", "hitos": GameManager.HITOS_OJEADOR_ESTRELLAS,
+			 "disponibles": GameManager.hitos_ojeador_estrellas_disponibles, "reclamados": GameManager.hitos_ojeador_estrellas_reclamados,
+			 "actual": GameManager.jugadores_estrella_fichados_total, "unidad": "estrellas"}
 		]},
 		{"nombre": "⚽ Competición", "subs": [
 			{"titulo": "Partidos jugados", "categoria": "partidos", "hitos": GameManager.HITOS_PARTIDOS,
@@ -770,20 +780,20 @@ func _refrescar_logros() -> void:
 			 "actual": GameManager.partidos_totales, "unidad": "partidos"},
 			{"titulo": "Racha de victorias", "categoria": "racha", "hitos": GameManager.HITOS_RACHA_VICTORIAS,
 			 "disponibles": GameManager.hitos_racha_disponibles, "reclamados": GameManager.hitos_racha_reclamados,
-			 "actual": GameManager.racha_maxima, "unidad": "victorias seguidas"}
+			 "actual": GameManager.racha_maxima, "unidad": "victorias seguidas"},
+			{"titulo": "Racha de Copa", "categoria": "racha_copa", "hitos": GameManager.HITOS_RACHA_COPA,
+			 "disponibles": GameManager.hitos_racha_copa_disponibles, "reclamados": GameManager.hitos_racha_copa_reclamados,
+			 "actual": GameManager.copa_racha_finales_maxima, "unidad": "finales seguidas"}
 		]},
 		{"nombre": "🔥 Fidelidad", "subs": [
 			{"titulo": "Login diario", "categoria": "login", "hitos": GameManager.HITOS_LOGIN,
 			 "disponibles": GameManager.hitos_login_disponibles, "reclamados": GameManager.hitos_login_reclamados,
-			 "actual": GameManager.racha_login_maxima, "unidad": "días"},
-			{"titulo": "Vídeos vistos", "categoria": "videos", "hitos": GameManager.HITOS_VIDEOS,
-			 "disponibles": GameManager.hitos_video_disponibles, "reclamados": GameManager.hitos_video_reclamados,
-			 "actual": GameManager.videos_vistos_total, "unidad": "vídeos"}
+			 "actual": GameManager.racha_login_maxima, "unidad": "días"}
 		]},
 		{"nombre": "🏟 Estadio", "subs": [
-			{"titulo": "Nivel máximo de un edificio", "categoria": "estadio", "hitos": GameManager.HITOS_ESTADIO,
-			 "disponibles": GameManager.hitos_estadio_disponibles, "reclamados": GameManager.hitos_estadio_reclamados,
-			 "actual": _nivel_max_estadio(), "unidad": "nivel"}
+			{"titulo": "Progreso de Estadio", "categoria": "estadio_progreso", "hitos": GameManager.HITOS_ESTADIO_PROGRESO,
+			 "disponibles": GameManager.hitos_estadio_progreso_disponibles, "reclamados": GameManager.hitos_estadio_progreso_reclamados,
+			 "actual": GameManager._suma_niveles_estadio(), "unidad": "niveles"}
 		]}
 	]
 
@@ -941,7 +951,6 @@ func _construir_boton_ficha(parent: VBoxContainer) -> void:
 	boton.custom_minimum_size = Vector2(0, 44)
 	boton.pressed.connect(func(): GameManager.añadir_fichas(1.0))
 	parent.add_child(boton)
-
 
 # ─────────────────────────────────────────
 #  UTILIDAD: crear Label con estilo consistente
