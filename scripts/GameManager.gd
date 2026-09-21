@@ -341,7 +341,7 @@ const OVERALL_MAXIMO_TOTAL: int  = 145   # alias legado (equipo+Entrenador); ove
 const OVERALL_MAXIMO_ABSOLUTO: int = 220 # tope final entre Mercado + Entrenador + Entrenamiento de Plantilla — 8 puntos por encima del rival más duro de división 21 (212), para que con todo invertido tengas ventaja real, no solo empate
 
 # ─────────────────────────────────────────
-#  PRESTIGIO — "Legado del Club" (Bloque post-v0.6.0, Bloque 2)
+#  PRESTIGIO — "Legado del Club" (Bloque post-v0.6	.0, Bloque 2)
 # ─────────────────────────────────────────
 # Se desbloquea al haber sido CAMPEÓN de Primera División I (nivel 21)
 # al menos una vez — no solo llegar, ganarla. Ver rama "campeon_tope" de
@@ -1439,9 +1439,15 @@ func mejorar_entrenador() -> bool:
 # para el precio del Mercado Normal ni el umbral del Mercado Premium (esos
 # siguen mirando solo overall_equipo, ver diseño del bloque).
 func overall_total() -> int:
+	return clamp(overall_bruto(), 45, _tope_overall_actual())
+
+# Overall SIN recortar por el tope: Mercado + Entrenador + Entrenamiento.
+# overall_total() lo recorta al tope; esta versión existe para poder saber
+# cuándo se ha llegado (o pasado) del tope sin perder esa información.
+func overall_bruto() -> int:
 	var bono_entrenador: int      = int(entrenador_nivel * ENTRENADOR_BONUS_OVR_POR_NIVEL) if entrenador_desbloqueado else 0
 	var bono_entrenamiento: float = _bono_entrenamiento_total()
-	return clamp(overall_equipo + bono_entrenador + int(bono_entrenamiento), 45, _tope_overall_actual())
+	return overall_equipo + bono_entrenador + int(bono_entrenamiento)
 
 # Igual que los rivales (ver _generar_rivales()), el tope absoluto sube
 # BONUS_OVR_POR_PRESTIGIO por cada nivel de Prestigio — mismo número para
@@ -1450,6 +1456,27 @@ func overall_total() -> int:
 # cierra con el tiempo, se mantiene constante ciclo tras ciclo.
 func _tope_overall_actual() -> int:
 	return OVERALL_MAXIMO_ABSOLUTO + nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
+
+# ── Avisos de tope (informativos, NO bloquean fichar ni entrenar) ─────────
+# El jugador decide si sigue fichando/entrenando o guarda las fichas para
+# otra cosa; estos avisos solo le explican en qué punto está. El texto vive
+# aquí (y no en cada pestaña) para que Plantilla y Mercado no se desincronicen.
+func mercado_al_maximo() -> bool:
+	return overall_equipo >= OVERALL_MAXIMO_EQUIPO
+
+func overall_al_tope() -> bool:
+	return overall_bruto() >= _tope_overall_actual()
+
+# Devuelve el aviso que toca mostrar, o "" si no hay ninguno. El del tope
+# de overall tiene prioridad sobre el del Mercado al máximo.
+func aviso_tope_overall() -> String:
+	if overall_al_tope():
+		if ha_sido_campeon_max:
+			return "Tope de overall alcanzado: ya no sube más en este ciclo. Ya puedes prestigiar desde Club."
+		return "Tope de overall alcanzado: ya no sube más en este ciclo. Para prestigiar te falta ganar Primera División I."
+	if mercado_al_maximo():
+		return "Mercado al máximo (%d). Fichar más ya no lo sube: solo sirve para tener más jugadores que entrenar." % OVERALL_MAXIMO_EQUIPO
+	return ""
 
 
 # ─────────────────────────────────────────
@@ -1756,7 +1783,12 @@ func fichar_jugador(indice: int) -> bool:
 	if not gastar_fichas(jugador["precio"]):
 		return false
 	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 5.0))
-	overall_equipo  = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + mejora)
+
+	# Fix venta: guardamos cuanto sube DE VERDAD overall_equipo, que puede
+	# ser menos que "mejora" si ya estamos cerca del tope (OVERALL_MAXIMO_EQUIPO).
+	var overall_antes: int   = overall_equipo
+	overall_equipo           = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + mejora)
+	var mejora_efectiva: int = overall_equipo - overall_antes
 
 	# Bloque 3 — Plantilla-lite: el jugador ya no se descarta tras
 	# calcular la mejora, se guarda para poder verlo/entrenarlo/venderlo
@@ -1767,6 +1799,7 @@ func fichar_jugador(indice: int) -> bool:
 		"overall":              jugador["overall"],
 		"rareza":               "Normal",
 		"mejora":               mejora,
+		"mejora_efectiva":      mejora_efectiva,
 		"nivel_entrenamiento":  0,
 		"precio_pagado":        jugador["precio"],
 		"fecha_fichaje_timestamp": Time.get_unix_time_from_system(),
@@ -1911,7 +1944,10 @@ func fichar_jugador_premium(indice: int) -> bool:
 		emit_signal("tokens_actualizados", tokens)
 		return false
 
-	overall_equipo = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + jugador["mejora"])
+	# Fix venta: igual que en fichar_jugador(), guardamos lo que sube de verdad.
+	var overall_antes: int   = overall_equipo
+	overall_equipo           = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + jugador["mejora"])
+	var mejora_efectiva: int = overall_equipo - overall_antes
 
 	# NOTA DE DISEÑO: el juego no guarda una plantilla real de jugadores
 	# fichados (solo el agregado overall_equipo), así que "guardar la
@@ -1935,6 +1971,7 @@ func fichar_jugador_premium(indice: int) -> bool:
 		"overall":              jugador["overall"],
 		"rareza":               jugador.get("rareza", "Normal"),
 		"mejora":               jugador["mejora"],
+		"mejora_efectiva":      mejora_efectiva,
 		"nivel_entrenamiento":  0,
 		"precio_pagado":        jugador["precio_fichas"],
 		"fecha_fichaje_timestamp": Time.get_unix_time_from_system(),
@@ -2001,6 +2038,11 @@ func _bono_entrenamiento_total() -> float:
 		total += j.get("nivel_entrenamiento", 0) * BONUS_OVR_POR_NIVEL_ENTRENAMIENTO
 	return total
 
+# Overall de partida del equipo en el ciclo actual: 45 más el bono inicial
+# por Prestigio (ver prestigiar()). Es el suelo real de overall_equipo.
+func _overall_equipo_base() -> int:
+	return 45 + nivel_prestigio * BONUS_OVR_INICIAL_POR_PRESTIGIO
+
 # Consultado por la UI para saber si el botón "Vender" debe estar activo
 # o mostrar el cooldown restante (ver segundos_para_poder_vender()).
 func puede_vender_jugador(indice: int) -> bool:
@@ -2020,10 +2062,11 @@ func segundos_para_poder_vender(indice: int) -> int:
 	var ahora: float        = Time.get_unix_time_from_system()
 	return max(0, int(COOLDOWN_VENTA_JUGADOR_SEGUNDOS - (ahora - fichado_en)))
 
-# Vender recupera el 50% de "precio_pagado" y resta "mejora" a
-# overall_equipo (si no restara, vender sería dinero gratis sin coste
-# real). El entrenamiento invertido en ese jugador se pierde con él, no
-# se reembolsa aparte.
+# Vender recupera el 50% de "precio_pagado" y resta a overall_equipo lo
+# que ese jugador SUMÓ DE VERDAD ("mejora_efectiva", no la mejora nominal:
+# el tope de 120 puede haber recortado lo que aportó). Si no restara nada,
+# vender sería dinero gratis sin coste real. El entrenamiento invertido en
+# ese jugador se pierde con él, no se reembolsa aparte.
 func vender_jugador(indice: int) -> bool:
 	if indice < 0 or indice >= plantilla.size():
 		return false
@@ -2032,7 +2075,8 @@ func vender_jugador(indice: int) -> bool:
 	var jugador: Dictionary = plantilla[indice]
 	var reembolso: float    = jugador.get("precio_pagado", 0.0) * PORCENTAJE_REEMBOLSO_VENTA
 
-	overall_equipo = max(45, overall_equipo - jugador.get("mejora", 0))
+	var a_restar: int = int(jugador.get("mejora_efectiva", jugador.get("mejora", 0)))
+	overall_equipo    = max(_overall_equipo_base(), overall_equipo - a_restar)
 	plantilla.remove_at(indice)
 	añadir_fichas(reembolso)
 
@@ -2647,6 +2691,8 @@ func cargar() -> void:
 			j["precio_pagado"] = 0.0  # saves de antes de este campo: sin reembolso al vender
 		if not j.has("fecha_fichaje_timestamp"):
 			j["fecha_fichaje_timestamp"] = 0.0  # saves de antes del cooldown: ya vendibles de inmediato
+		if not j.has("mejora_efectiva"):
+			j["mejora_efectiva"] = j.get("mejora", 0)  # saves antiguos: se comportan como antes
 
 	# Bloque post-v0.7.1 — Copa/Champions (no existe en saves antiguos;
 	# se regenera solo en _ready() si calendario_temporada sale vacío)

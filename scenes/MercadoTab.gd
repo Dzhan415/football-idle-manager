@@ -7,6 +7,10 @@ extends PanelContainer
 @onready var jugadores_container: VBoxContainer = $VBoxContainer/JugadoresContainer
 @onready var premium_container  : VBoxContainer = $VBoxContainer/PremiumContainer
 
+# Aviso informativo de tope (Mercado al máximo / overall al tope). Texto y
+# condiciones en GameManager.aviso_tope_overall(); oculto si no hay aviso.
+var aviso_label: Label
+
 var jugadores_botones: Array = []  # [{ "boton": Button, "precio": int }]
 var premium_botones: Array   = []  # [{ "boton": Button, "precio_tokens": int, "precio_fichas": int }]
 
@@ -30,6 +34,14 @@ func _ready() -> void:
 	# corte o se salga del ancho fijo que ya tenía el Label en la escena.
 	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 
+	aviso_label = Label.new()
+	aviso_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	aviso_label.add_theme_font_size_override("font_size", 13)
+	aviso_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
+	aviso_label.visible = false
+	vbox.add_child(aviso_label)
+	vbox.move_child(aviso_label, overall_label.get_index() + 1)
+
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
 	style.set_corner_radius_all(8)
@@ -44,6 +56,8 @@ func _ready() -> void:
 	GameManager.overall_actualizado.connect(_on_overall_actualizado)
 	GameManager.fichas_actualizadas.connect(_on_fichas_actualizadas)
 	GameManager.tokens_actualizados.connect(_on_tokens_actualizados)
+	# Al acabar la temporada puede cambiar la condición de prestigio del aviso.
+	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _k, _r): _actualizar_aviso_tope())
 
 	_construir_ui_rotacion_forzada()
 	_actualizar_ui()
@@ -79,6 +93,11 @@ func _actualizar_estado_botones_premium() -> void:
 			or GameManager.fichas < item["precio_fichas"]
 		)
 
+func _actualizar_aviso_tope() -> void:
+	var aviso: String  = GameManager.aviso_tope_overall()
+	aviso_label.text    = aviso
+	aviso_label.visible = aviso != ""
+
 func _actualizar_ui() -> void:
 	# Bloque post-v0.7.0 — este texto llevaba un desglose manual
 	# "(X + Entrenador)" que se quedó desactualizado al añadir el bono de
@@ -90,6 +109,7 @@ func _actualizar_ui() -> void:
 	overall_label.text = "Overall del equipo (Mercado): %d   ·   Overall total en partidos: %d — ver desglose en Plantilla" % [
 		GameManager.overall_equipo, GameManager.overall_total()
 	]
+	_actualizar_aviso_tope()
 	_actualizar_cuenta_atras()
 	_construir_tarjetas()
 	_construir_tarjetas_premium()
