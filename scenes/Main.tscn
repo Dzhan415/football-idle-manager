@@ -67,6 +67,7 @@ texture = ExtResource("4_q8u5g")
 layout_mode = 2
 
 [node name="TabContainer" type="TabContainer" parent="CanvasLayer/UI" unique_id=635755292]
+clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_styles/panel = SubResource("StyleBoxFlat_lhr70")
@@ -94,12 +95,19 @@ text = "Tu Club"
 layout_mode = 2
 text = "+1 Ficha"
 
+[node name="Plantilla" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093394]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("13_qmy6f")
+metadata/_tab_index = 1
+
 [node name="Estadio" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1737781354]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("3_0bbpv")
-metadata/_tab_index = 1
+metadata/_tab_index = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio" unique_id=1459428660]
 layout_mode = 2
@@ -134,12 +142,16 @@ text = "+0.3/s | Coste: 40"
 layout_mode = 2
 text = "Mejorar"
 
+[node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
+layout_mode = 2
+script = ExtResource("5_vcsgt")
+
 [node name="Liga" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=786711363]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("4_rarhs")
-metadata/_tab_index = 2
+metadata/_tab_index = 4
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Liga" unique_id=1909392134]
 layout_mode = 2
@@ -159,32 +171,20 @@ text = "⚽ Jugar Partido"
 [node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
 layout_mode = 2
 
-[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=278952168]
+[node name="ClasificacionScroll" type="ScrollContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=335311297]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer/ClasificacionScroll" unique_id=278952168]
 layout_mode = 2
 columns = 6
-
-[node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
-layout_mode = 2
-script = ExtResource("5_vcsgt")
-
-[node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
-visible = false
-layout_mode = 2
-metadata/_tab_index = 4
-
-[node name="Plantilla" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093394]
-visible = false
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4_lhr70")
-script = ExtResource("13_qmy6f")
-metadata/_tab_index = 5
 
 [node name="Copa" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093395]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("14_copa1")
-metadata/_tab_index = 6
+metadata/_tab_index = 5
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Copa" unique_id=564974507]
 layout_mode = 2
@@ -202,3 +202,8 @@ text = "🏆 Jugar Copa"
 
 [node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=659484583]
 layout_mode = 2
+
+[node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 6
