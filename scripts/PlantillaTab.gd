@@ -26,6 +26,9 @@ const COLOR_RAREZA_ESTRELLA  := Color(1.0, 0.84, 0.0)
 const RUTA_ICONO_GENERICO: String = "res://assets/images/ball.png"
 
 var overall_label: Label
+# Aviso informativo de tope (Mercado al máximo / overall al tope). Texto y
+# condiciones en GameManager.aviso_tope_overall(); oculto si no hay aviso.
+var aviso_label: Label
 var jugadores_container: VBoxContainer
 
 # [{ "boton": Button, "indice": int }] — para actualizar el estado
@@ -70,6 +73,11 @@ func _ready() -> void:
 	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(overall_label)
 
+	aviso_label = _crear_label("", 13, COLOR_DORADO, false)
+	aviso_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	aviso_label.visible       = false
+	vbox.add_child(aviso_label)
+
 	jugadores_container = VBoxContainer.new()
 	jugadores_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	jugadores_container.add_theme_constant_override("separation", 10)
@@ -86,6 +94,8 @@ func _ready() -> void:
 
 	GameManager.plantilla_actualizada.connect(_construir_lista)
 	GameManager.overall_actualizado.connect(func(_o): _actualizar_overall_label())
+	# Al acabar la temporada puede cambiar la condición de prestigio del aviso.
+	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _k, _r): _actualizar_overall_label())
 	GameManager.fichas_actualizadas.connect(func(_f): _actualizar_botones_entrenar())
 
 	_actualizar_overall_label()
@@ -105,6 +115,10 @@ func _actualizar_overall_label() -> void:
 		GameManager.overall_total(), GameManager.overall_equipo,
 		bono_entrenador, bono_entrenamiento, GameManager._tope_overall_actual()
 	]
+
+	var aviso: String  = GameManager.aviso_tope_overall()
+	aviso_label.text    = aviso
+	aviso_label.visible = aviso != ""
 
 
 # ─────────────────────────────────────────
