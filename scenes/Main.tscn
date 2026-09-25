@@ -95,19 +95,24 @@ text = "Tu Club"
 layout_mode = 2
 text = "+1 Ficha"
 
+[node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
+layout_mode = 2
+script = ExtResource("5_vcsgt")
+metadata/_tab_index = 1
+
 [node name="Plantilla" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093394]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("13_qmy6f")
-metadata/_tab_index = 1
+metadata/_tab_index = 2
 
 [node name="Estadio" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1737781354]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("3_0bbpv")
-metadata/_tab_index = 2
+metadata/_tab_index = 3
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Estadio" unique_id=1459428660]
 layout_mode = 2
@@ -141,10 +146,6 @@ text = "+0.3/s | Coste: 40"
 [node name="TiendaButton" type="Button" parent="CanvasLayer/UI/TabContainer/Estadio/VBoxContainer/TiendaPanel" unique_id=749813144]
 layout_mode = 2
 text = "Mejorar"
-
-[node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
-layout_mode = 2
-script = ExtResource("5_vcsgt")
 
 [node name="Liga" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=786711363]
 visible = false

@@ -1,4 +1,3 @@
-# scripts/PlantillaTab.gd
 extends PanelContainer
 
 # ─────────────────────────────────────────

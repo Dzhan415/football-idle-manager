@@ -1,4 +1,3 @@
-# scripts/GameManager.gd
 extends Node
 
 # ─────────────────────────────────────────
@@ -8,6 +7,29 @@ var fichas: float = 0.0
 var tokens: int   = 0
 var offline_fichas_pendientes: float = 0.0
 var offline_segundos_pendientes: int = 0
+
+# ─────────────────────────────────────────
+#  TUTORIAL — progreso de mensajes mostrados (Bloque Tutorial, parte 1)
+# ─────────────────────────────────────────
+# Diccionario simple clave -> bool: cada clave es un mensaje del tutorial
+# (una pantalla, un hito) y el valor indica si ya se le ha mostrado al
+# jugador. Empieza vacío; get() con default false trata cualquier clave
+# no presente como "todavía no visto" (compatible con saves antiguos sin
+# necesidad de migración, igual que el resto de flags nuevos del juego).
+var tutorial_visto: Dictionary = {}
+
+# Lo consulta Tutorial.gd antes de mostrar un mensaje, para no repetirlo.
+func tutorial_ya_visto(clave: String) -> bool:
+	return tutorial_visto.get(clave, false)
+
+# Lo llama Tutorial.gd justo después de mostrar un mensaje por primera vez.
+# Guarda inmediatamente para no perder el progreso si el jugador cierra
+# la partida justo después de ver el mensaje.
+func marcar_tutorial_visto(clave: String) -> void:
+	if tutorial_visto.get(clave, false):
+		return
+	tutorial_visto[clave] = true
+	guardar()
 
 # ─────────────────────────────────────────
 #  CLUB — IDENTIDAD (nombre y escudo)
@@ -1418,6 +1440,14 @@ func desbloquear_entrenador() -> bool:
 	recalcular_produccion()
 	emit_signal("overall_actualizado", overall_total())
 	emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
+
+	# Bloque Tutorial, parte 3 (hitos reactivos): este es el único aviso
+	# reactivo de Estadio. Se dispara justo aquí, en el momento exacto en
+	# que el desbloqueo tiene éxito — Tutorial.gd decide si ya se había
+	# visto o no (ver tutorial_ya_visto()).
+	if not tutorial_ya_visto("hito_entrenador"):
+		Tutorial.mostrar_hito("hito_entrenador")
+
 	return true
 
 func mejorar_entrenador() -> bool:
@@ -1569,6 +1599,10 @@ func prestigiar() -> bool:
 
 	if era_primer_prestigio:
 		emit_signal("copa_desbloqueada")
+		# Bloque Tutorial, parte 3: aviso reactivo de "primer Prestigio /
+		# desbloqueo de Copa", justo cuando de verdad se acaba de desbloquear.
+		if not tutorial_ya_visto("hito_primer_prestigio"):
+			Tutorial.mostrar_hito("hito_primer_prestigio")
 
 	recalcular_produccion()
 	emit_signal("fichas_actualizadas", fichas)
@@ -1694,6 +1728,12 @@ func _calcular_fin_temporada() -> void:
 			trofeos             += 1
 			mejor_division_ciclo = NIVEL_DIVISION_MAXIMO
 			_comprobar_logros_trofeos()
+
+		# Bloque Tutorial, parte 3: aviso reactivo de "ya puedes
+		# prestigiar", en el momento exacto en que se desbloquea de verdad
+		# (ha_sido_campeon_max acaba de pasar a true arriba).
+		if not tutorial_ya_visto("hito_puede_prestigiar"):
+			Tutorial.mostrar_hito("hito_puede_prestigiar")
 	elif posicion == total and nivel_division > 1:
 		resultado_temporada  = "descenso"
 		nivel_division       -= 1
@@ -2458,6 +2498,7 @@ const RUTA_GUARDADO = "user://savegame.json"
 func guardar() -> void:
 	var datos = {
 		"fichas": fichas, "tokens": tokens,
+		"tutorial_visto": tutorial_visto,
 		"gradas_norte_nivel": gradas_norte_nivel, "gradas_sur_nivel": gradas_sur_nivel,
 		"gradas_este_nivel": gradas_este_nivel,   "gradas_oeste_nivel": gradas_oeste_nivel,
 		"tienda_nivel": tienda_nivel,
@@ -2580,6 +2621,7 @@ func cargar() -> void:
 
 	fichas                          = datos.get("fichas", 0.0)
 	tokens                          = datos.get("tokens", 0)
+	tutorial_visto                  = datos.get("tutorial_visto", {})
 	gradas_norte_nivel              = datos.get("gradas_norte_nivel", 1)
 	gradas_sur_nivel                = datos.get("gradas_sur_nivel", 1)
 	gradas_este_nivel               = datos.get("gradas_este_nivel", 1)
