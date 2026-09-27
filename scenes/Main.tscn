@@ -2,14 +2,14 @@
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
 [ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="2_c01mt"]
-[ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scenes/ClubTab.gd" id="2_rvslj"]
+[ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scripts/ClubTab.gd" id="2_rvslj"]
 [ext_resource type="Texture2D" uid="uid://cys5ppncbj837" path="res://assets/images/fondo_estadio.png" id="2_wp0k4"]
-[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scenes/EstadioTab.gd" id="3_0bbpv"]
+[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://EstadioTab.gd" id="3_0bbpv"]
 [ext_resource type="StyleBox" uid="uid://cmljqxbuleabd" path="res://assets/theme/panel_tab.tres" id="4_lhr70"]
 [ext_resource type="Texture2D" uid="uid://cf4nvkyciqxr5" path="res://assets/images/coin_gold.png" id="4_q8u5g"]
-[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scenes/LigaTab.gd" id="4_rarhs"]
+[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://LigaTab.gd" id="4_rarhs"]
 [ext_resource type="Texture2D" uid="uid://bm16gu2n2dale" path="res://assets/images/escudo_cdm.png" id="5_jlsqs"]
-[ext_resource type="Script" uid="uid://b81cnsb8u2rpp" path="res://scenes/MercadoTab.gd" id="5_vcsgt"]
+[ext_resource type="Script" uid="uid://r1adhb8jbdfa" path="res://scripts/MercadoTab.gd" id="9_mwfav"]
 [ext_resource type="PackedScene" uid="uid://p3kte8a3ylr4" path="res://scenes/Tabs/MercadoTab.tscn" id="10_wp0k4"]
 [ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
 [ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
@@ -97,7 +97,7 @@ text = "+1 Ficha"
 
 [node name="Mercado" parent="CanvasLayer/UI/TabContainer" unique_id=69855746 instance=ExtResource("10_wp0k4")]
 layout_mode = 2
-script = ExtResource("5_vcsgt")
+script = ExtResource("9_mwfav")
 metadata/_tab_index = 1
 
 [node name="Plantilla" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093394]
