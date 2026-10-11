@@ -5,6 +5,9 @@ extends PanelContainer
 @onready var overall_label      : Label        = $VBoxContainer/OverallLabel
 @onready var rotacion_label     : Label        = $VBoxContainer/RotacionLabel
 @onready var jugadores_container: VBoxContainer = $VBoxContainer/JugadoresContainer
+# LOCALIZACIÓN — el título "MERCADO PREMIUM" ya no vive fijo en el .tscn:
+# lo pone _aplicar_textos_estaticos() con tr().
+@onready var premium_titulo     : Label        = $VBoxContainer/PremiumTitulo
 @onready var premium_container  : VBoxContainer = $VBoxContainer/PremiumContainer
 
 # Aviso informativo de tope (Mercado al máximo / overall al tope). Texto y
@@ -58,15 +61,33 @@ func _ready() -> void:
 	GameManager.tokens_actualizados.connect(_on_tokens_actualizados)
 	# Al acabar la temporada puede cambiar la condición de prestigio del aviso.
 	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _k, _r): _actualizar_aviso_tope())
+	# LOCALIZACIÓN — cambio de idioma en caliente.
+	GameManager.idioma_cambiado.connect(func(_i): _aplicar_textos_estaticos())
 
 	_construir_ui_rotacion_forzada()
-	_actualizar_ui()
+
+	# Va DESPUÉS de _construir_ui_rotacion_forzada(): necesita que ya existan
+	# los botones de rotación y rotacion_premium_label. Esta llamada sustituye
+	# a la antigua "_actualizar_ui()" de aquí, que ahora se hace al final de
+	# _aplicar_textos_estaticos().
+	_aplicar_textos_estaticos()
 
 	var timer := Timer.new()
 	timer.wait_time = 1.0
 	timer.autostart = true
 	timer.timeout.connect(_actualizar_cuenta_atras)
 	add_child(timer)
+
+
+# LOCALIZACIÓN — Repinta solo lo estático (título premium y botones de
+# rotar) y llama a _actualizar_ui() al final, que repinta lo dinámico:
+# overall, aviso, cuenta atrás de los dos mercados y las dos listas de
+# tarjetas (que se reconstruyen enteras).
+func _aplicar_textos_estaticos() -> void:
+	premium_titulo.text        = tr("MERCADO_PREMIUM_TITULO")
+	boton_rotar_normal.text    = tr("MERCADO_BOTON_ROTAR")
+	boton_rotar_premium.text   = tr("MERCADO_BOTON_ROTAR")
+	_actualizar_ui()
 
 func _on_overall_actualizado(_nuevo: int) -> void:
 	_actualizar_ui()
@@ -106,9 +127,10 @@ func _actualizar_ui() -> void:
 	# Plantilla) y arriesgarnos a que se desincronicen otra vez, Mercado
 	# muestra solo lo que de verdad usa su propia lógica de precios
 	# (overall_equipo) y apunta a Plantilla para el desglose completo.
-	overall_label.text = "Overall del equipo (Mercado): %d   ·   Overall total en partidos: %d — ver desglose en Plantilla" % [
-		GameManager.overall_equipo, GameManager.overall_total()
-	]
+	overall_label.text = tr("MERCADO_OVERALL_RESUMEN").format({
+		"equipo": GameManager.overall_equipo,
+		"total":  GameManager.overall_total()
+	})
 	_actualizar_aviso_tope()
 	_actualizar_cuenta_atras()
 	_construir_tarjetas()
@@ -160,6 +182,7 @@ func _construir_ui_rotacion_forzada() -> void:
 
 # Crea una fila reutilizable: [icono token] [coste] [botón "Rotar ahora"]
 # Mismo patrón visual que los botones de Palco VIP / Academia.
+# El texto del botón lo pone _aplicar_textos_estaticos().
 func _crear_fila_rotacion() -> Dictionary:
 	var fila = HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 6)
@@ -172,22 +195,30 @@ func _crear_fila_rotacion() -> Dictionary:
 	fila.add_child(costo_lbl)
 
 	var boton = Button.new()
-	boton.text = "Rotar ahora"
 	boton.custom_minimum_size = Vector2(120, 36)
 	fila.add_child(boton)
 
 	return {"fila": fila, "boton": boton, "costo_lbl": costo_lbl}
 
+# El diálogo es modal, así que el idioma no puede cambiar con él abierto: su
+# texto se compone aquí, al pulsar, con 2 claves unidas por "\n" (en vez de una
+# sola clave con salto de línea dentro de la celda del CSV).
 func _on_boton_rotar_normal_pressed() -> void:
 	mercado_a_rotar = "normal"
 	var coste: int = GameManager.coste_rotacion_mercado()
-	dialogo_confirmar.dialog_text = "¿Forzar la rotación del Mercado ahora?\nCoste: %d tokens" % coste
+	dialogo_confirmar.dialog_text = "%s\n%s" % [
+		tr("MERCADO_ROTAR_PREGUNTA"),
+		tr("MERCADO_ROTAR_COSTE").format({"n": coste})
+	]
 	dialogo_confirmar.popup_centered()
 
 func _on_boton_rotar_premium_pressed() -> void:
 	mercado_a_rotar = "premium"
 	var coste: int = GameManager.coste_rotacion_mercado_premium()
-	dialogo_confirmar.dialog_text = "¿Forzar la rotación del Mercado Premium ahora?\nCoste: %d tokens" % coste
+	dialogo_confirmar.dialog_text = "%s\n%s" % [
+		tr("MERCADO_ROTAR_PREGUNTA_PREMIUM"),
+		tr("MERCADO_ROTAR_COSTE").format({"n": coste})
+	]
 	dialogo_confirmar.popup_centered()
 
 func _on_confirmar_rotacion() -> void:
@@ -209,26 +240,29 @@ func _actualizar_botones_rotacion_forzada() -> void:
 	boton_rotar_normal.disabled  = GameManager.tokens < coste_normal
 	boton_rotar_premium.disabled = GameManager.tokens < coste_premium
 
+# "05h 32m 10s": h, m y s valen igual en los tres idiomas, así que el
+# formato del tiempo no se traduce. Lo que sí se traduce es la frase que
+# lo rodea ("Nueva oferta en: {tiempo}").
+func _formatear_tiempo(segundos: int) -> String:
+	var horas: int   = segundos / 3600
+	var minutos: int = (segundos % 3600) / 60
+	var segs: int    = segundos % 60
+	return "%02dh %02dm %02ds" % [horas, minutos, segs]
+
 func _actualizar_cuenta_atras() -> void:
 	var segundos = GameManager.segundos_para_rotacion()
 	if segundos <= 0:
-		rotacion_label.text = "Nueva oferta disponible"
+		rotacion_label.text = tr("MERCADO_ROTACION_DISPONIBLE")
 		GameManager._verificar_rotacion_mercado()
 	else:
-		var horas   = segundos / 3600
-		var minutos = (segundos % 3600) / 60
-		var segs    = segundos % 60
-		rotacion_label.text = "Nueva oferta en: %02dh %02dm %02ds" % [horas, minutos, segs]
+		rotacion_label.text = tr("MERCADO_ROTACION_EN").format({"tiempo": _formatear_tiempo(segundos)})
 
 	var segundos_premium = GameManager.segundos_para_rotacion_premium()
 	if segundos_premium <= 0:
-		rotacion_premium_label.text = "Nueva oferta premium disponible"
+		rotacion_premium_label.text = tr("MERCADO_PREMIUM_ROTACION_DISPONIBLE")
 		GameManager._verificar_rotacion_mercado_premium()
 	else:
-		var horas_p   = segundos_premium / 3600
-		var minutos_p = (segundos_premium % 3600) / 60
-		var segs_p    = segundos_premium % 60
-		rotacion_premium_label.text = "Premium — nueva oferta en: %02dh %02dm %02ds" % [horas_p, minutos_p, segs_p]
+		rotacion_premium_label.text = tr("MERCADO_PREMIUM_ROTACION_EN").format({"tiempo": _formatear_tiempo(segundos_premium)})
 
 	_actualizar_botones_rotacion_forzada()
 
@@ -267,7 +301,7 @@ func _construir_tarjetas() -> void:
 		empty_container.add_child(icon)
 
 		var lbl = Label.new()
-		lbl.text = "No hay jugadores disponibles"
+		lbl.text = tr("MERCADO_VACIO_TITULO")
 		lbl.add_theme_font_size_override("font_size", 20)
 		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
@@ -275,7 +309,7 @@ func _construir_tarjetas() -> void:
 		empty_container.add_child(lbl)
 
 		var sub_lbl = Label.new()
-		sub_lbl.text = "Espera la próxima rotación del mercado"
+		sub_lbl.text = tr("MERCADO_VACIO_SUBTITULO")
 		sub_lbl.add_theme_font_size_override("font_size", 14)
 		sub_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 		sub_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
@@ -296,7 +330,7 @@ func _construir_tarjetas_premium() -> void:
 
 	if GameManager.mercado_premium.is_empty():
 		var lbl = Label.new()
-		lbl.text                  = "No hay jugadores premium disponibles"
+		lbl.text                  = tr("MERCADO_PREMIUM_VACIO")
 		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -332,9 +366,11 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	# Rareza (Bloque 4.75): color distinto según Normal/Destacado/Estrella,
 	# para que se distinga de un vistazo sin tener que leer el texto.
+	# El identificador ("Normal"/"Destacado"/"Estrella") se usa solo para
+	# elegir el color; el texto que se MUESTRA lo traduce nombre_rareza().
 	var rareza: String = jugador.get("rareza", "Normal")
 	var rareza_lbl = Label.new()
-	rareza_lbl.text = rareza
+	rareza_lbl.text = GameManager.nombre_rareza(rareza)
 	rareza_lbl.add_theme_font_size_override("font_size", 11)
 	rareza_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rareza_lbl.custom_minimum_size.x = 60
@@ -375,7 +411,7 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	tarjeta.add_child(precio_container)
 
 	var boton = Button.new()
-	boton.text     = "Fichar"
+	boton.text     = tr("MERCADO_BOTON_FICHAR")
 	boton.disabled = (
 		GameManager.tokens < jugador["precio_tokens"]
 		or GameManager.fichas < jugador["precio_fichas"]
@@ -430,7 +466,7 @@ func _crear_tarjeta(jugador: Dictionary, indice: int) -> HBoxContainer:
 	tarjeta.add_child(precio_lbl)
 
 	var boton = Button.new()
-	boton.text     = "Fichar"
+	boton.text     = tr("MERCADO_BOTON_FICHAR")
 	boton.disabled = GameManager.fichas < jugador["precio"]
 	boton.custom_minimum_size     = Vector2(84, 36)
 	boton.size_flags_horizontal   = Control.SIZE_SHRINK_END

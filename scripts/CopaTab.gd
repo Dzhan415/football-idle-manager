@@ -1,4 +1,3 @@
-# scripts/CopaTab.gd
 extends PanelContainer
 
 # Bloque post-v0.7.1 — Copa/Champions. Pestaña gemela de LigaTab.gd:
@@ -11,6 +10,13 @@ extends PanelContainer
 @onready var resultado_label: Label = $VBoxContainer/ResultadoLabel
 
 var _popup_fin: PanelContainer = null
+
+# Recuerda el último resultado jugado (en bruto, con "ronda_indice" y
+# "rondas_totales", no ya traducido) para poder repintar resultado_label
+# si el jugador cambia de idioma después de jugar — ver
+# _actualizar_resultado_label(), llamada tanto desde aquí como desde
+# _aplicar_textos_estaticos().
+var _ultimo_resultado: Dictionary = {}
 
 # Bloque post-v0.7.1 (parte 4) — llaves visuales: una fila con una tarjeta
 # por ronda de la edición actual, construida por código (no existe en la
@@ -43,9 +49,31 @@ func _ready() -> void:
 		resultado_label.text = ""
 		_actualizar_ui()
 	)
+	GameManager.idioma_cambiado.connect(_on_idioma_cambiado)
+	# Sin esto, al pulsar "Nueva Temporada" en Liga esta pestaña se quedaba
+	# con el bracket y el estado de la edición anterior hasta que se jugaba
+	# el primer partido de Liga (que es lo que SÍ refrescaba, vía la señal
+	# partido_jugado de arriba). temporada_iniciada se dispara justo al
+	# arrancar la temporada nueva, así que ya no hace falta esperar a eso.
+	GameManager.temporada_iniciada.connect(func():
+		_ultimo_resultado = {}
+		resultado_label.text = ""
+		_actualizar_ui()
+	)
 
 	_actualizar_visibilidad_pestaña()
+	_aplicar_textos_estaticos()
+
+# Textos fijos (el botón) y, de paso, los valores dinámicos que también
+# dependen del idioma (título, estado del rival, bracket) — mismo patrón
+# que HistorialTab.gd y AjustesTab.gd.
+func _aplicar_textos_estaticos() -> void:
+	jugar_button.text = tr("COPA_BOTON_JUGAR")
 	_actualizar_ui()
+	_actualizar_resultado_label()
+
+func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
+	_aplicar_textos_estaticos()
 
 # Crea el HBoxContainer de las llaves visuales y lo coloca justo debajo de
 # RivalLabel (por encima del botón de jugar).
@@ -76,23 +104,39 @@ func _on_jugar_pressed() -> void:
 		_actualizar_ui()
 
 func _on_copa_partido_jugado(resultado: Dictionary) -> void:
-	var emoji: String = "🏆" if resultado["gano"] else "😞"
-	var marcador: String = "%d-%d" % [resultado.get("goles_favor", 0), resultado.get("goles_contra", 0)]
-	if resultado.get("fue_penaltis", false):
-		marcador += " (penaltis)"
-
-	var texto: String = "%s %s vs %s — %s (%s)" % [
-		emoji, resultado["ronda"], resultado["rival"],
-		"¡Victoria!" if resultado["gano"] else "Eliminado",
-		marcador
-	]
-	if resultado.has("recompensa"):
-		texto += " | 💵 +%s" % GameManager.formatear_numero(resultado["recompensa"])
-
-	resultado_label.text = texto
+	_ultimo_resultado = resultado
+	_actualizar_resultado_label()
 	_actualizar_ui()
 	if resultado["gano"] and resultado.get("es_final", false):
 		_mostrar_popup_campeon(resultado.get("tokens_ganados", 0))
+
+# Reconstruye resultado_label.text a partir de _ultimo_resultado. Separada
+# de _on_copa_partido_jugado() para poder llamarla también desde
+# _aplicar_textos_estaticos() cuando cambia el idioma, sin tener que volver
+# a jugar el partido — nombre_ronda_copa() se llama AQUÍ (al pintar), no al
+# jugar, para que ya salga en el idioma que toque en cada momento.
+func _actualizar_resultado_label() -> void:
+	if _ultimo_resultado.is_empty():
+		return
+
+	var emoji: String = "🏆" if _ultimo_resultado["gano"] else "😞"
+	var marcador: String = "%d-%d" % [_ultimo_resultado.get("goles_favor", 0), _ultimo_resultado.get("goles_contra", 0)]
+	if _ultimo_resultado.get("fue_penaltis", false):
+		marcador += " " + tr("COPA_SUFIJO_PENALTIS")
+
+	var nombre_ronda: String = GameManager.nombre_ronda_copa(_ultimo_resultado["ronda_indice"], _ultimo_resultado["rondas_totales"])
+	var resultado_texto: String = tr("COPA_VICTORIA") if _ultimo_resultado["gano"] else tr("COPA_ELIMINADO")
+	var texto: String = tr("COPA_RESULTADO_LINEA").format({
+		"emoji":     emoji,
+		"ronda":     nombre_ronda,
+		"rival":     _ultimo_resultado["rival"],
+		"resultado": resultado_texto,
+		"marcador":  marcador
+	})
+	if _ultimo_resultado.has("recompensa"):
+		texto += " | 💵 +%s" % GameManager.formatear_numero(_ultimo_resultado["recompensa"])
+
+	resultado_label.text = texto
 
 func _actualizar_ui() -> void:
 	if GameManager.nivel_prestigio < 1:
@@ -101,20 +145,19 @@ func _actualizar_ui() -> void:
 	var toca_copa: bool = GameManager.turno_actual() == "copa"
 	jugar_button.disabled = not toca_copa or GameManager.copa_decidida
 
+	ronda_label.text = tr("COPA_TITULO")
+
 	if GameManager.copa_rondas_totales <= 0:
-		ronda_label.text = "Copa"
-		rival_label.text = "Se genera al empezar la temporada"
+		rival_label.text = tr("COPA_GENERANDO")
 		_construir_bracket()
 		return
 
-	ronda_label.text = "Copa"
-
 	if GameManager.copa_decidida:
-		rival_label.text = "Edición decidida — vuelve la próxima temporada"
+		rival_label.text = tr("COPA_DECIDIDA")
 	elif toca_copa:
-		rival_label.text = "Toca jugar esta ronda"
+		rival_label.text = tr("COPA_TU_TURNO")
 	else:
-		rival_label.text = "Ahora toca Liga — vuelve cuando te toque Copa"
+		rival_label.text = tr("COPA_TURNO_LIGA")
 
 	_construir_bracket()
 
@@ -191,12 +234,12 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		var marcador_lbl = Label.new()
 		marcador_lbl.text = "%d-%d" % [entrada.get("goles_favor", 0), entrada.get("goles_contra", 0)]
 		if entrada.get("fue_penaltis", false):
-			marcador_lbl.text += " (p)"
+			marcador_lbl.text += " " + tr("COPA_MARCADOR_ABREV_PENALES")
 		marcador_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		marcador_lbl.add_theme_font_size_override("font_size", 11)
 		vbox.add_child(marcador_lbl)
 
-		panel.tooltip_text = "vs %s" % entrada.get("rival", "?")
+		panel.tooltip_text = tr("COPA_TOOLTIP_VS").format({"rival": entrada.get("rival", "?")})
 
 	elif indice_ronda == GameManager.copa_ronda_actual and not GameManager.copa_decidida:
 		# ── Ronda en curso, todavía sin jugar ───────────────────────────────
@@ -217,9 +260,9 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		vbox.add_child(ronda_lbl)
 
 		if not GameManager.copa_rival_actual.is_empty():
-			panel.tooltip_text = "vs %s" % GameManager.copa_rival_actual.get("nombre", "?")
+			panel.tooltip_text = tr("COPA_TOOLTIP_VS").format({"rival": GameManager.copa_rival_actual.get("nombre", "?")})
 		else:
-			panel.tooltip_text = "Rival por sortear"
+			panel.tooltip_text = tr("COPA_RIVAL_POR_SORTEAR")
 
 	else:
 		# ── Ronda futura, todavía bloqueada ─────────────────────────────────
@@ -265,7 +308,7 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 
 	var titulo = Label.new()
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.text = "¡CAMPEÓN DE COPA!"
+	titulo.text = tr("COPA_POPUP_TITULO")
 	titulo.add_theme_font_size_override("font_size", 28)
 	titulo.add_theme_color_override("font_color", Color("#F4C430"))
 	vbox.add_child(titulo)
@@ -289,7 +332,7 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 	vbox.add_child(tokens_hbox)
 
 	var btn = Button.new()
-	btn.text                  = "Cerrar"
+	btn.text                  = tr("COMUN_CERRAR")
 	btn.custom_minimum_size   = Vector2(220, 52)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(func():

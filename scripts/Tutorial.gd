@@ -5,59 +5,46 @@ extends Node
 # ─────────────────────────────────────────
 # Este script se añade como AUTOLOAD (como GameManager) para que cualquier
 # pestaña pueda llamarlo con "Tutorial.algo()" sin tener que instanciar
-# nada. Guarda en un único sitio todos los textos del mister, para que
-# cambiar una frase no obligue a tocar cada pestaña por separado.
+# nada. Debe quedar en la lista de autoloads por DEBAJO de GameManager,
+# ya que llama a GameManager.tutorial_ya_visto() y marcar_tutorial_visto().
 #
-# CÓMO AÑADIRLO COMO AUTOLOAD (Proyecto > Configuración del Proyecto >
-# pestaña Autoload): en el campo "Ruta" selecciona este archivo
-# (Tutorial.gd), en "Nombre" pon exactamente "Tutorial" (respetando
-# mayúsculas) y pulsa "Añadir". Debe quedar en la lista por DEBAJO de
-# GameManager, ya que este script llama a GameManager.tutorial_ya_visto()
-# y GameManager.marcar_tutorial_visto() — Godot carga los autoloads en el
-# orden de la lista, así que GameManager tiene que existir primero.
+# LOCALIZACIÓN: los textos ya NO viven aquí. Están en traducciones.csv con
+# la clave "TUTORIAL_" + la clave del mensaje en mayúsculas (p. ej. "intro"
+# -> TUTORIAL_INTRO, "hito_entrenador" -> TUTORIAL_HITO_ENTRENADOR).
+# Las claves en minúsculas ("intro", "club"...) siguen siendo los
+# identificadores que se guardan en el save como flags: NO se traducen.
+# El texto se traduce en el momento de mostrar el popup, nunca antes.
 
 # Emitida cuando el jugador pulsa "Manual completo" en un popup de ayuda.
-# Main.gd la escucha para abrir el panel del Manual (Bloque 5). "clave"
-# es la pantalla desde la que se pidió, por si el Manual quiere abrir
-# directamente la sección más relacionada.
+# Main.gd la escucha para abrir el panel del Manual. "clave" es la pantalla
+# desde la que se pidió, por si el Manual quiere abrir la sección más
+# relacionada.
 signal manual_solicitado(clave: String)
 
-# Main.gd la pone a "true" en cuanto construye el panel del Manual
-# (Bloque 5.1). Mientras sea "false", el botón "Manual completo" de los
-# popups de ayuda aparece desactivado.
+# Main.gd la pone a "true" en cuanto construye el panel del Manual.
+# Mientras sea "false", el botón "Manual completo" aparece desactivado.
 var manual_disponible: bool = false
 
-# Cada clave se corresponde con una pantalla ("club", "mercado"...) o un
-# hito reactivo ("hito_puede_prestigiar"...). Usa {club} como marcador de
-# posición para el nombre del club — se sustituye al mostrar el texto.
-const TEXTOS: Dictionary = {
-	"intro": "¡Bienvenido al banquillo, capitán! Te vas a hacer cargo de {club}, y yo soy tu mister de cabecera — te iré contando lo que necesitas según lo vayas descubriendo. Para empezar, ve a Mercado y ficha a tu primer jugador. ¡Que no se quede tu plantilla vacía mucho tiempo!",
+# Claves de mensaje que existen (cada una tiene su TUTORIAL_<CLAVE> en el
+# CSV). Sirve para no pedirle al CSV una clave que no existe.
+# Placeholders disponibles en los textos:
+#   {club}     nombre del club (GameManager.nombre_club_mostrado())
+#   {division} división de la cima, la que hay que ganar para prestigiar
+const CLAVES_TEXTO: Array[String] = [
+	"intro", "club", "mercado", "plantilla", "estadio", "liga", "copa",
+	"historial", "hito_puede_prestigiar", "hito_primer_prestigio",
+	"hito_entrenador",
+]
 
-	"club": "Esta es la sala de máquinas de {club}, capitán. Aquí decides el nombre y el escudo, y también personalizas tu estadio (nombre, bandera y césped). Cuando tengas Logros pendientes, los reclamas aquí, y tienes el botón de +1 Ficha para esos momentos de impaciencia. Vigila también tu racha de login y el vídeo recompensado — son fichas fáciles que no cuestan nada. Y cuando estés lista, {club}, esta es la pantalla donde le darás al botón de Prestigiar.",
-
-	"mercado": "Aquí es donde fichas jugadores, capitán. Cada uno que traigas suma overall a tu plantilla — y no todos valen lo mismo: hay normales, destacados, y hasta alguna estrella si tienes suerte en el Mercado Premium.",
-
-	"plantilla": "Esta es tu plantilla, presi. Aquí ves a todos los que has fichado, y puedes entrenarlos para que suban de nivel — cuanto más entrenados y mejores fichajes tengas, más overall total llevarás al campo.",
-
-	"estadio": "Bienvenido al Estadio, capitán. Aquí inviertes en mejorar tus instalaciones para generar más Fichas sin mover un dedo, y con el tiempo irás desbloqueando edificios especiales que te dan una ventaja extra.",
-
-	"liga": "Esto es la Liga, {club}. Aquí juegas tus partidos y ves la clasificación — el objetivo es acabar arriba del todo y ascender de división.",
-
-	"copa": "Bienvenido a la Copa, {club}. Toda nueva era necesita un reto nuevo, y este es el tuyo: cada ronda es una eliminatoria contra otro rival, y el que cae se queda fuera. Antes de prestigiar la Liga era tu única meta, pero ahora que has demostrado que sabes llegar arriba, la Copa te da una razón más para seguir compitiendo y seguir escribiendo la historia de {club}. Y ojo, que los rivales también juegan más fuerte desde que prestigiaste.",
-
-	"historial": "Aquí puedes repasar tu trayectoria, capitán: los partidos de Liga y Copa de esta temporada, y también el total acumulado de toda tu carrera.",
-
-	"hito_puede_prestigiar": "Capitán, ya has llegado arriba del todo — has sido campeón de Primera División I. Desde Club puedes Prestigiar cuando quieras: es como empezar la pretemporada desde cero, pero con la experiencia que no se borra. Vas a poder llegar más lejos que antes... aunque los rivales también se pondrán más chulos. Tú decides cuándo.",
-
-	"hito_primer_prestigio": "¡Bienvenido a una nueva era, {club}! Al prestigiar se te ha desbloqueado la Copa, una competición nueva a eliminatorias contra otros rivales. Aviso: ahora que has prestigiado, todo el mundo juega un poco más fuerte — tú incluido.",
-
-	"hito_entrenador": "Capitán, ya puedes ficharte a un Entrenador. Con él en el banquillo, tu equipo gana overall extra de forma pasiva, y además produce más Fichas cuanto más lo mejores. Doble beneficio por el mismo edificio.",
-}
-
-# Sustituye {club} por el nombre real del club en el texto de una clave.
+# Traduce el texto de una clave y rellena los placeholders. Se llama justo
+# al mostrar el popup, así que siempre sale en el idioma actual.
 func _texto_formateado(clave: String) -> String:
-	var texto: String = TEXTOS.get(clave, "")
-	return texto.replace("{club}", GameManager.club_nombre)
+	if not CLAVES_TEXTO.has(clave):
+		return ""
+	return tr("TUTORIAL_" + clave.to_upper()).format({
+		"club": GameManager.nombre_club_mostrado(),
+		"division": GameManager.nombre_division_por_nivel(GameManager.NIVEL_DIVISION_MAXIMO),
+	})
 
 # ── Contextual por pantalla ───────────────────────────────────────────────
 # Main.gd llama a esto al cambiar de pestaña (y al arrancar), pasándole
@@ -75,14 +62,13 @@ func mostrar_si_no_visto(clave: String, parent: Node) -> AcceptDialog:
 # Igual que mostrar_si_no_visto(), pero SIN mirar ni marcar los flags: el
 # jugador puede pedir la ayuda de la pantalla todas las veces que quiera.
 # Incluye el botón "Manual completo": activado solo si Main.gd ya ha
-# construido el panel del Manual (manual_disponible == true); mientras
-# tanto se muestra en gris.
+# construido el panel del Manual (manual_disponible == true).
 func mostrar_ayuda(clave: String, parent: Node) -> AcceptDialog:
 	var dialogo: AcceptDialog = _mostrar_popup(_texto_formateado(clave), parent)
 	if dialogo == null:
 		return null
 
-	var boton_manual: Button = dialogo.add_button("Manual completo", false, "manual")
+	var boton_manual: Button = dialogo.add_button(tr("TUTORIAL_BOTON_MANUAL"), false, "manual")
 	boton_manual.disabled = not manual_disponible
 	if manual_disponible:
 		# No usamos la señal "custom_action" del diálogo por simplicidad:
@@ -110,15 +96,18 @@ func mostrar_hito(clave: String) -> void:
 
 # ── Construcción del popup ─────────────────────────────────────────────────
 # Mismo patrón visual que los ConfirmationDialog/AcceptDialog que ya usa
-# el resto del juego (ver _abrir_dialogo_prestigio en ClubTab.gd): un
-# AcceptDialog con el texto del mister y un único botón de cerrar.
-# Devuelve el diálogo creado (o null si no se pudo crear).
+# el resto del juego: un AcceptDialog con el texto del mister y un único
+# botón de cerrar. Devuelve el diálogo creado (o null si no se pudo crear).
+#
+# Un popup ya abierto NO se repinta si cambia el idioma: el AcceptDialog es
+# exclusivo (bloquea el resto de la UI), así que el jugador no puede llegar
+# a Ajustes mientras está abierto. Al abrir el siguiente ya sale traducido.
 func _mostrar_popup(texto: String, parent: Node) -> AcceptDialog:
 	if texto == "" or parent == null:
 		return null
 
 	var dialogo := AcceptDialog.new()
-	dialogo.title       = "El mister dice..."
+	dialogo.title       = tr("TUTORIAL_POPUP_TITULO")
 	dialogo.dialog_text = texto
 
 	# El texto de un AcceptDialog NO se parte en líneas por defecto: con un
@@ -138,8 +127,7 @@ func _mostrar_popup(texto: String, parent: Node) -> AcceptDialog:
 	parent.add_child(dialogo)
 	dialogo.popup_centered()
 
-	# Autodestrucción al cerrar, igual que los diálogos ya existentes en
-	# ClubTab.gd — evita ir acumulando nodos huérfanos en el árbol.
+	# Autodestrucción al cerrar — evita ir acumulando nodos huérfanos.
 	dialogo.confirmed.connect(func(): dialogo.queue_free())
 	dialogo.canceled.connect(func(): dialogo.queue_free())
 

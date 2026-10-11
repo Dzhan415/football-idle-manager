@@ -1,4 +1,3 @@
-# scripts/EstadioTab.gd
 extends PanelContainer
 
 @onready var edificios_container: VBoxContainer = $VBoxContainer
@@ -17,48 +16,53 @@ func _ready() -> void:
 	# cuando puedes ascender/descender de división — si no, la tarjeta se
 	# queda con el estado de la división anterior hasta que mejores algo.
 	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _tk, _r): _construir_edificios())
+	# A diferencia de Historial/Copa, aquí no hace falta un
+	# _aplicar_textos_estaticos() aparte: toda la pestaña se reconstruye
+	# desde cero en _construir_edificios(), así que basta con volver a
+	# llamarla cuando cambia el idioma para que todo salga ya traducido.
+	GameManager.idioma_cambiado.connect(func(_i): _construir_edificios())
 	_construir_edificios()
 
 func _construir_edificios() -> void:
 	for child in edificios_container.get_children():
 		child.queue_free()
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Norte", GameManager.gradas_norte_nivel,
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_NORTE"), GameManager.gradas_norte_nivel,
 		GameManager.gradas_norte_nivel * GameManager.BONUS_GRADAS,
 		GameManager.coste_gradas_norte(), "gradas_norte", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Sur", GameManager.gradas_sur_nivel,
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_SUR"), GameManager.gradas_sur_nivel,
 		GameManager.gradas_sur_nivel * GameManager.BONUS_GRADAS,
 		GameManager.coste_gradas_sur(), "gradas_sur", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Este", GameManager.gradas_este_nivel,
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_ESTE"), GameManager.gradas_este_nivel,
 		GameManager.gradas_este_nivel * GameManager.BONUS_GRADAS,
 		GameManager.coste_gradas_este(), "gradas_este", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", "Gradas Oeste", GameManager.gradas_oeste_nivel,
+	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_OESTE"), GameManager.gradas_oeste_nivel,
 		GameManager.gradas_oeste_nivel * GameManager.BONUS_GRADAS,
 		GameManager.coste_gradas_oeste(), "gradas_oeste", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
 
-	_tarjeta_fichas("res://assets/images/icons_tienda.png", "Tienda", GameManager.tienda_nivel,
+	_tarjeta_fichas("res://assets/images/icons_tienda.png", tr("ESTADIO_NOMBRE_TIENDA"), GameManager.tienda_nivel,
 		GameManager.tienda_nivel * GameManager.BONUS_TIENDA,
 		GameManager.coste_tienda(), "tienda")
 
-	_tarjeta_fichas("res://assets/images/icons_cafeteria.png", "Cafetería", GameManager.cafeteria_nivel,
+	_tarjeta_fichas("res://assets/images/icons_cafeteria.png", tr("ESTADIO_NOMBRE_CAFETERIA"), GameManager.cafeteria_nivel,
 		GameManager.cafeteria_nivel * GameManager.BONUS_CAFETERIA,
 		GameManager.coste_cafeteria(), "cafeteria")
 
-	_tarjeta_fichas("res://assets/images/icons_sala_prensa.png", "Sala de Prensa", GameManager.sala_prensa_nivel,
+	_tarjeta_fichas("res://assets/images/icons_sala_prensa.png", tr("ESTADIO_NOMBRE_SALA_PRENSA"), GameManager.sala_prensa_nivel,
 		GameManager.sala_prensa_nivel * GameManager.BONUS_SALA_PRENSA,
 		GameManager.coste_sala_prensa(), "sala_prensa")
 
-	_tarjeta_token("res://assets/images/icons_palco_vip.png", "Palco VIP",
+	_tarjeta_token("res://assets/images/icons_palco_vip.png", tr("ESTADIO_NOMBRE_PALCO_VIP"),
 		GameManager.palco_vip_desbloqueado,
 		GameManager.palco_vip_nivel,
 		GameManager.palco_vip_nivel * GameManager.BONUS_PALCO_VIP,
 		GameManager.coste_palco_vip(),
 		GameManager.COSTE_TOKEN_PALCO_VIP, "palco_vip")
 
-	_tarjeta_token("res://assets/images/icons_academia.png", "Academia de Fútbol",
+	_tarjeta_token("res://assets/images/icons_academia.png", tr("ESTADIO_NOMBRE_ACADEMIA"),
 		GameManager.academia_desbloqueada,
 		GameManager.academia_nivel,
 		GameManager.academia_nivel * GameManager.BONUS_ACADEMIA,
@@ -105,9 +109,9 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 
 	var titulo = Label.new()
 	if al_maximo:
-		titulo.text = "%s — NV. MÁX" % nombre
+		titulo.text = tr("ESTADIO_NIVEL_MAXIMO_FORMATO").format({"nombre": nombre})
 	else:
-		titulo.text = "%s — Nv. %d" % [nombre, nivel]
+		titulo.text = tr("ESTADIO_NIVEL_FORMATO").format({"nombre": nombre, "nivel": nivel})
 	vbox.add_child(titulo)
 
 	var info = Label.new()
@@ -122,10 +126,11 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 	var btn = Button.new()
 	btn.custom_minimum_size = Vector2(110, 0)
 	if al_maximo:
-		btn.text     = "NV. MÁX"
+		# Clave compartida con PlantillaTab (por eso lleva prefijo COMUN_).
+		btn.text     = tr("COMUN_BOTON_NIVEL_MAXIMO")
 		btn.disabled = true
 	else:
-		btn.text     = "Mejorar"
+		btn.text     = tr("COMUN_MEJORAR")
 		btn.disabled = GameManager.fichas < coste
 		btn.pressed.connect(_on_mejorar.bind(id))
 
@@ -158,9 +163,9 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		var al_maximo: bool = GameManager.esta_nivel_maximo(nivel)
 
 		if al_maximo:
-			titulo.text = "%s — NV. MÁX" % nombre
+			titulo.text = tr("ESTADIO_NIVEL_MAXIMO_FORMATO").format({"nombre": nombre})
 		else:
-			titulo.text = "%s — Nv. %d" % [nombre, nivel]
+			titulo.text = tr("ESTADIO_NIVEL_FORMATO").format({"nombre": nombre, "nivel": nivel})
 
 		var info = Label.new()
 		if al_maximo:
@@ -172,10 +177,10 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		vbox.add_child(info)
 
 		if al_maximo:
-			btn.text     = "NV. MÁX"
+			btn.text     = tr("COMUN_BOTON_NIVEL_MAXIMO")
 			btn.disabled = true
 		else:
-			btn.text     = "Mejorar"
+			btn.text     = tr("COMUN_MEJORAR")
 			btn.disabled = GameManager.fichas < coste_fichas
 			btn.pressed.connect(_on_mejorar.bind(id))
 	else:
@@ -187,14 +192,14 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		info_hbox.add_theme_constant_override("separation", 6)
 
 		var info_lbl = Label.new()
-		info_lbl.text = "Desbloquear: %d" % coste_tokens
+		info_lbl.text = tr("ESTADIO_DESBLOQUEAR_TOKENS").format({"n": coste_tokens})
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
 
 		info_hbox.add_child(_crear_icono_token(Vector2(34, 34)))
 
 		vbox.add_child(info_hbox)
-		btn.text     = "Desbloquear"
+		btn.text     = tr("COMUN_DESBLOQUEAR")
 		btn.disabled = GameManager.tokens < coste_tokens
 		btn.pressed.connect(_on_desbloquear.bind(id))
 
@@ -212,7 +217,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 #  3) Normal: ya desbloqueado, tarjeta de mejora como cualquier otra.
 func _tarjeta_entrenador() -> void:
 	if GameManager.entrenador_desbloqueado:
-		_tarjeta_fichas("res://assets/images/icons_entrenador.png", "Entrenador",
+		_tarjeta_fichas("res://assets/images/icons_entrenador.png", tr("ESTADIO_NOMBRE_ENTRENADOR"),
 			GameManager.entrenador_nivel,
 			GameManager.entrenador_nivel * GameManager.ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL * 100.0,
 			GameManager.coste_entrenador(), "entrenador")
@@ -236,21 +241,27 @@ func _tarjeta_entrenador() -> void:
 		# Estado 1: bloqueado por progreso, no por precio. Sin botón —
 		# no hay nada que pulsar todavía, solo mostramos el requisito.
 		var titulo = Label.new()
-		titulo.text = "🔒 Entrenador"
+		titulo.text = "🔒 %s" % tr("ESTADIO_NOMBRE_ENTRENADOR")
 		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 		vbox.add_child(titulo)
 
+		# El nombre de la división sale de nombre_division_por_nivel(), que
+		# ya decide por idioma (nombre real en es, "Tier N" en en/pt_BR) —
+		# así este requisito no se queda con "Regional III" fijo si el
+		# jugador está jugando en inglés o portugués.
 		var info = Label.new()
-		info.text = "Se desbloquea en Regional III"
+		info.text = tr("ESTADIO_ENTRENADOR_REQUISITO").format({
+			"division": GameManager.nombre_division_por_nivel(GameManager.DIVISION_DESBLOQUEO_ENTRENADOR)
+		})
 		info.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 		vbox.add_child(info)
 
-		btn.text     = "Bloqueado"
+		btn.text     = tr("ESTADIO_BOTON_BLOQUEADO")
 		btn.disabled = true
 	else:
 		# Estado 2: ya puedes desbloquearlo, pagando fichas + tokens a la vez.
 		var titulo = Label.new()
-		titulo.text = "🔒 Entrenador"
+		titulo.text = "🔒 %s" % tr("ESTADIO_NOMBRE_ENTRENADOR")
 		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 		vbox.add_child(titulo)
 
@@ -258,14 +269,17 @@ func _tarjeta_entrenador() -> void:
 		info_hbox.add_theme_constant_override("separation", 6)
 
 		var info_lbl = Label.new()
-		info_lbl.text = "Desbloquear: %s 💵 + 1" % GameManager.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR)
+		info_lbl.text = tr("ESTADIO_ENTRENADOR_DESBLOQUEAR_COSTE").format({
+			"fichas": GameManager.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR),
+			"tokens": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		})
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
 		info_hbox.add_child(_crear_icono_token(Vector2(22, 22)))
 
 		vbox.add_child(info_hbox)
 
-		btn.text     = "Desbloquear"
+		btn.text     = tr("COMUN_DESBLOQUEAR")
 		btn.disabled = (
 			GameManager.fichas < GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
 			or GameManager.tokens < GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
@@ -382,6 +396,9 @@ func _on_desbloquear(id: String) -> void:
 func _on_hito_edificio_alcanzado(edificio: String, nivel: int, tokens_ganados: int) -> void:
 	_mostrar_notificacion_hito(edificio, nivel, tokens_ganados)
 
+# "edificio" llega como CLAVE de traducción (ej. "ESTADIO_NOMBRE_PALCO_VIP"),
+# no como texto ya traducido — se traduce aquí, al pintar, no en
+# GameManager.gd al emitirla (ver nota junto a _comprobar_hito_tokens()).
 func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: int) -> void:
 	# Si ya hay una notificación en pantalla (poco probable, pero por si acaso),
 	# la quitamos antes de mostrar la nueva.
@@ -403,7 +420,11 @@ func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: in
 	hbox.add_theme_constant_override("separation", 8)
 
 	var lbl = Label.new()
-	lbl.text = "¡%s Nv. %d! +%d" % [edificio, nivel, tokens_ganados]
+	lbl.text = tr("ESTADIO_HITO_NOTIFICACION").format({
+		"edificio": tr(edificio),
+		"nivel":    nivel,
+		"tokens":   tokens_ganados
+	})
 	lbl.add_theme_color_override("font_color", Color(1, 1, 1))
 	hbox.add_child(lbl)
 
@@ -424,4 +445,4 @@ func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: in
 		if is_instance_valid(panel):
 			panel.queue_free()
 		notificacion_actual = null
-	)
+		)

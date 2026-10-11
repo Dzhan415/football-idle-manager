@@ -24,6 +24,9 @@ const COLOR_RAREZA_ESTRELLA  := Color(1.0, 0.84, 0.0)
 # viable con jugadores ilimitados en Plantilla.
 const RUTA_ICONO_GENERICO: String = "res://assets/images/ball.png"
 
+# LOCALIZACIÓN — Antes era una variable local de _ready(); ahora se guarda
+# para poder repintarle el texto al cambiar de idioma.
+var titulo_label: Label
 var overall_label: Label
 # Aviso informativo de tope (Mercado al máximo / overall al tope). Texto y
 # condiciones en GameManager.aviso_tope_overall(); oculto si no hay aviso.
@@ -65,8 +68,9 @@ func _ready() -> void:
 	vbox.add_theme_constant_override("separation", 14)
 	margen.add_child(vbox)
 
-	var titulo := _crear_label("👥 PLANTILLA", 22, COLOR_DORADO, true)
-	vbox.add_child(titulo)
+	# El texto del título lo pone _aplicar_textos_estaticos().
+	titulo_label = _crear_label("", 22, COLOR_DORADO, true)
+	vbox.add_child(titulo_label)
 
 	overall_label = _crear_label("", 14, COLOR_BLANCO, false)
 	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -96,8 +100,18 @@ func _ready() -> void:
 	# Al acabar la temporada puede cambiar la condición de prestigio del aviso.
 	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _k, _r): _actualizar_overall_label())
 	GameManager.fichas_actualizadas.connect(func(_f): _actualizar_botones_entrenar())
+	# LOCALIZACIÓN — cambio de idioma en caliente.
+	GameManager.idioma_cambiado.connect(func(_i): _aplicar_textos_estaticos())
 
-	_actualizar_overall_label()
+	_aplicar_textos_estaticos()
+
+
+# LOCALIZACIÓN — Repinta el título (lo único estático) y reconstruye la
+# lista entera, que ya llama a _actualizar_overall_label() al final (tanto
+# en la rama de lista vacía como en la normal), así que el desglose de
+# overall y el aviso de tope también se repintan en el idioma nuevo.
+func _aplicar_textos_estaticos() -> void:
+	titulo_label.text = tr("PLANTILLA_TITULO")
 	_construir_lista()
 
 
@@ -110,10 +124,13 @@ func _actualizar_overall_label() -> void:
 		bono_entrenador = int(GameManager.entrenador_nivel * GameManager.ENTRENADOR_BONUS_OVR_POR_NIVEL)
 	var bono_entrenamiento: int = int(GameManager._bono_entrenamiento_total())
 
-	overall_label.text = "Overall total: %d   (Mercado %d + Entrenador %d + Entrenamiento %d)   ·   tope %d" % [
-		GameManager.overall_total(), GameManager.overall_equipo,
-		bono_entrenador, bono_entrenamiento, GameManager._tope_overall_actual()
-	]
+	overall_label.text = tr("PLANTILLA_OVERALL_DESGLOSE").format({
+		"total":         GameManager.overall_total(),
+		"mercado":       GameManager.overall_equipo,
+		"entrenador":    bono_entrenador,
+		"entrenamiento": bono_entrenamiento,
+		"tope":          GameManager._tope_overall_actual()
+	})
 
 	var aviso: String  = GameManager.aviso_tope_overall()
 	aviso_label.text    = aviso
@@ -144,12 +161,12 @@ func _construir_lista() -> void:
 			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			contenedor_vacio.add_child(icon)
 
-		var lbl := _crear_label("Todavía no has fichado a ningún jugador", 16, Color(1, 1, 1, 0.7), false)
+		var lbl := _crear_label(tr("PLANTILLA_VACIA_TITULO"), 16, Color(1, 1, 1, 0.7), false)
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		contenedor_vacio.add_child(lbl)
 
-		var sub_lbl := _crear_label("Ficha jugadores en el Mercado para verlos aquí", 13, Color(1, 1, 1, 0.5), false)
+		var sub_lbl := _crear_label(tr("PLANTILLA_VACIA_SUBTITULO"), 13, Color(1, 1, 1, 0.5), false)
 		sub_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		contenedor_vacio.add_child(sub_lbl)
@@ -176,6 +193,9 @@ func _envolver_tarjeta(tarjeta: Control) -> PanelContainer:
 	return panel
 
 
+# El identificador de rareza ("Normal"/"Destacado"/"Estrella") es el valor
+# guardado en el save: aquí solo se usa para elegir color. El nombre que se
+# MUESTRA sale de GameManager.nombre_rareza(), que lo traduce al pintar.
 func _color_rareza(rareza: String) -> Color:
 	match rareza:
 		"Estrella":  return COLOR_RAREZA_ESTRELLA
@@ -216,7 +236,7 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	fila_nombre.add_child(nombre_lbl)
 
 	var rareza_lbl := Label.new()
-	rareza_lbl.text = rareza
+	rareza_lbl.text = GameManager.nombre_rareza(rareza)
 	rareza_lbl.add_theme_font_size_override("font_size", 11)
 	rareza_lbl.add_theme_color_override("font_color", color)
 	fila_nombre.add_child(rareza_lbl)
@@ -231,15 +251,18 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	var nivel_ent: int = jugador.get("nivel_entrenamiento", 0)
 	var bono_ovr: float = nivel_ent * GameManager.BONUS_OVR_POR_NIVEL_ENTRENAMIENTO
+	var bono_texto: String = "%.1f" % bono_ovr
 	var entrenamiento_lbl := Label.new()
 	entrenamiento_lbl.add_theme_font_size_override("font_size", 12)
 	entrenamiento_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	if nivel_ent >= GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
-		entrenamiento_lbl.text = "Entrenamiento NV. MÁX (+%.1f OVR)" % bono_ovr
+		entrenamiento_lbl.text = tr("PLANTILLA_ENTRENAMIENTO_MAX").format({"bono": bono_texto})
 	else:
-		entrenamiento_lbl.text = "Entrenamiento Nv. %d/%d (+%.1f OVR)" % [
-			nivel_ent, GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR, bono_ovr
-		]
+		entrenamiento_lbl.text = tr("PLANTILLA_ENTRENAMIENTO_NIVEL").format({
+			"n":    nivel_ent,
+			"max":  GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR,
+			"bono": bono_texto
+		})
 	vbox.add_child(entrenamiento_lbl)
 
 	tarjeta.add_child(vbox)
@@ -248,11 +271,14 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	var btn_entrenar := Button.new()
 	btn_entrenar.custom_minimum_size = Vector2(100, 40)
 	if nivel_ent >= GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
-		btn_entrenar.text     = "NV. MÁX"
+		# Clave compartida con EstadioTab ("NV. MÁX"), por eso lleva prefijo
+		# COMUN_ y no se duplica el texto.
+		btn_entrenar.text     = tr("COMUN_BOTON_NIVEL_MAXIMO")
 		btn_entrenar.disabled = true
 	else:
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
-		btn_entrenar.text     = "Entrenar\n💵 %s" % GameManager.formatear_numero(coste)
+		# El salto de línea va en código, no dentro de la celda del CSV.
+		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "\n💵 " + GameManager.formatear_numero(coste)
 		btn_entrenar.disabled = GameManager.fichas < coste
 		btn_entrenar.pressed.connect(_on_entrenar_pressed.bind(indice))
 		botones_entrenar.append({"boton": btn_entrenar, "indice": indice})
@@ -289,13 +315,23 @@ func _confirmar_venta(indice: int) -> void:
 		return  # por seguridad; el botón ya debería estar deshabilitado
 	var jugador: Dictionary = GameManager.plantilla[indice]
 	var reembolso: float    = jugador.get("precio_pagado", 0.0) * GameManager.PORCENTAJE_REEMBOLSO_VENTA
+	# El porcentaje sale de la constante, para que el texto no se desincronice
+	# si algún día cambia PORCENTAJE_REEMBOLSO_VENTA.
+	var porcentaje: int = int(round(GameManager.PORCENTAJE_REEMBOLSO_VENTA * 100.0))
 
 	var dialogo := ConfirmationDialog.new()
-	dialogo.title       = "¿Vender jugador?"
-	dialogo.dialog_text = "¿Vender a %s?\n\nRecuperas %s 💵 (50%% de lo pagado).\nPierdes su entrenamiento y el overall que aportó." % [
-		jugador["nombre"], GameManager.formatear_numero(reembolso)
+	dialogo.title       = tr("PLANTILLA_VENTA_TITULO")
+	# 3 claves cortas unidas aquí con saltos de línea (en vez de una sola
+	# clave con "\n" dentro de la celda del CSV).
+	dialogo.dialog_text = "%s\n\n%s\n%s" % [
+		tr("PLANTILLA_VENTA_PREGUNTA").format({"nombre": jugador["nombre"]}),
+		tr("PLANTILLA_VENTA_REEMBOLSO").format({
+			"reembolso": GameManager.formatear_numero(reembolso),
+			"pct":       porcentaje
+		}),
+		tr("PLANTILLA_VENTA_PERDIDA")
 	]
-	dialogo.get_ok_button().text = "Vender"
+	dialogo.get_ok_button().text = tr("PLANTILLA_BOTON_VENDER")
 	dialogo.confirmed.connect(func():
 		GameManager.vender_jugador(indice)
 	)
@@ -321,13 +357,14 @@ func _actualizar_botones_entrenar() -> void:
 
 # Texto/estado del botón Vender según el cooldown de 12h. Se reutiliza
 # tanto al crear la tarjeta como al refrescar por el timer periódico.
+# El "(11h 32m)" no se traduce: h y m valen igual en los tres idiomas.
 func _actualizar_texto_boton_vender(boton: Button, indice: int) -> void:
 	if GameManager.puede_vender_jugador(indice):
-		boton.text     = "Vender"
+		boton.text     = tr("PLANTILLA_BOTON_VENDER")
 		boton.disabled = false
 	else:
 		var segundos: int = GameManager.segundos_para_poder_vender(indice)
-		boton.text     = "Vender\n(%dh %02dm)" % [segundos / 3600, (segundos % 3600) / 60]
+		boton.text     = tr("PLANTILLA_BOTON_VENDER") + "\n(%dh %02dm)" % [segundos / 3600, (segundos % 3600) / 60]
 		boton.disabled = true
 
 

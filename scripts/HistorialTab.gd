@@ -1,4 +1,3 @@
-# scripts/HistorialTab.gd
 extends Control
 # ── Temporada actual — Liga ───────────────────────────────────────────────────
 @onready var lbl_temporada    : Label = %ValTemporada
@@ -28,19 +27,107 @@ extends Control
 @onready var lbl_mejor_div    : Label = %ValMejorDivision
 @onready var lbl_racha_max    : Label = %ValRachaMaxima
 # ── Historial total — Copa ────────────────────────────────────────────────────
-@onready var lbl_copa_trofeos           : Label = %ValCopaTrofeos
-@onready var lbl_copa_partidos_tot      : Label = %ValCopaPartidosTotales
-@onready var lbl_copa_rondas_ganadas_tot: Label = %ValCopaRondasGanadasTotales
+@onready var lbl_copa_trofeos            : Label = %ValCopaTrofeos
+@onready var lbl_copa_partidos_tot       : Label = %ValCopaPartidosTotales
+@onready var lbl_copa_rondas_ganadas_tot : Label = %ValCopaRondasGanadasTotales
 @onready var lbl_copa_rondas_perdidas_tot: Label = %ValCopaRondasPerdidasTotales
-@onready var lbl_copa_gf_tot            : Label = %ValCopaGFTotales
-@onready var lbl_copa_gc_tot            : Label = %ValCopaGCTotales
+@onready var lbl_copa_gf_tot             : Label = %ValCopaGFTotales
+@onready var lbl_copa_gc_tot             : Label = %ValCopaGCTotales
+
+# ── Labels estáticos (títulos y etiquetas de la izquierda de cada fila) ──────
+# Antes tenían el texto fijo en el .tscn; ahora nacen vacíos ahí y los
+# rellena _aplicar_textos_estaticos(), traducidos y reactivos al cambio de
+# idioma en caliente (mismo patrón que AjustesTab.gd).
+@onready var lbl_titulo_temporada          : Label = $ScrollContainer/VBoxContainer/TituloTemporada
+@onready var lbl_subtitulo_temporada_liga  : Label = $ScrollContainer/VBoxContainer/SubtituloTemporadaLiga
+@onready var lbl_label_temporada           : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelTemporada
+@onready var lbl_label_division            : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelDivision
+@onready var lbl_label_puntos              : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelPuntos
+@onready var lbl_label_ganados             : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelGanados
+@onready var lbl_label_empatados           : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelEmpatados
+@onready var lbl_label_perdidos            : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelPerdidos
+@onready var lbl_label_gf                  : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelGF
+@onready var lbl_label_gc                  : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelGC
+@onready var lbl_label_racha               : Label = $ScrollContainer/VBoxContainer/PanelTemporada/MarginContainer/GridTemporada/LabelRacha
+@onready var lbl_subtitulo_temporada_copa  : Label = $ScrollContainer/VBoxContainer/SubtituloTemporadaCopa
+@onready var lbl_label_copa_ronda_actual                  : Label = $ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa/LabelCopaRondaActual
+@onready var lbl_label_copa_rondas_ganadas_temporada       : Label = $ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa/LabelCopaRondasGanadasTemporada
+@onready var lbl_label_copa_gf_temporada                  : Label = $ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa/LabelCopaGFTemporada
+@onready var lbl_label_copa_gc_temporada                  : Label = $ScrollContainer/VBoxContainer/PanelTemporadaCopa/MarginContainer/GridTemporadaCopa/LabelCopaGCTemporada
+@onready var lbl_titulo_historial          : Label = $ScrollContainer/VBoxContainer/TituloHistorial
+@onready var lbl_subtitulo_historial_liga  : Label = $ScrollContainer/VBoxContainer/SubtituloHistorialLiga
+@onready var lbl_partidos_totales_label    : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/PartidosTotales
+@onready var lbl_label_pg_totales          : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelPGTotales
+@onready var lbl_label_pe_totales          : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelPETotales
+@onready var lbl_label_pp_totales          : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelPPTotales
+@onready var lbl_label_gf_totales          : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelGFTotales
+@onready var lbl_label_gc_totales          : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelGCTotales
+@onready var lbl_label_trofeos             : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelTrofeos
+@onready var lbl_label_ascensos            : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelAscensos
+@onready var lbl_label_descensos           : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelDescensos
+@onready var lbl_label_mejor_division      : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelMejorDivision
+@onready var lbl_label_racha_maxima        : Label = $ScrollContainer/VBoxContainer/PanelHistorial/MarginContainer/GridHistorial/LabelRachaMaxima
+@onready var lbl_subtitulo_historial_copa  : Label = $ScrollContainer/VBoxContainer/SubtituloHistorialCopa
+@onready var lbl_label_copa_trofeos                  : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaTrofeos
+@onready var lbl_label_copa_partidos_totales          : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaPartidosTotales
+@onready var lbl_label_copa_rondas_ganadas_totales    : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaRondasGanadasTotales
+@onready var lbl_label_copa_rondas_perdidas_totales   : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaRondasPerdidasTotales
+@onready var lbl_label_copa_gf_totales                : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaGFTotales
+@onready var lbl_label_copa_gc_totales                : Label = $ScrollContainer/VBoxContainer/PanelCopa/MarginContainer/GridCopa/LabelCopaGCTotales
+
 
 func _ready() -> void:
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
 	GameManager.prestigio_realizado.connect(_on_prestigio_realizado)
 	GameManager.copa_partido_jugado.connect(_on_copa_partido_jugado)
+	GameManager.idioma_cambiado.connect(_on_idioma_cambiado)
+	_aplicar_textos_estaticos()
+
+
+# Pone (o vuelve a poner, tras un cambio de idioma) los textos fijos de
+# títulos y etiquetas. Al final llama a actualizar_ui() porque varios
+# VALORES dinámicos (división, ronda de Copa, racha con tr_n) también
+# dependen del idioma, no solo las etiquetas de la izquierda.
+func _aplicar_textos_estaticos() -> void:
+	lbl_titulo_temporada.text         = tr("HISTORIAL_TITULO_TEMPORADA")
+	lbl_subtitulo_temporada_liga.text = tr("HISTORIAL_SUBTITULO_LIGA")
+	lbl_label_temporada.text          = tr("HISTORIAL_LABEL_TEMPORADA")
+	lbl_label_division.text           = tr("HISTORIAL_LABEL_DIVISION")
+	lbl_label_puntos.text             = tr("HISTORIAL_LABEL_PUNTOS")
+	lbl_label_ganados.text            = tr("HISTORIAL_LABEL_GANADOS")
+	lbl_label_empatados.text          = tr("HISTORIAL_LABEL_EMPATADOS")
+	lbl_label_perdidos.text           = tr("HISTORIAL_LABEL_PERDIDOS")
+	lbl_label_gf.text                 = tr("HISTORIAL_LABEL_GF")
+	lbl_label_gc.text                 = tr("HISTORIAL_LABEL_GC")
+	lbl_label_racha.text              = tr("HISTORIAL_LABEL_RACHA_ACTUAL")
+	lbl_subtitulo_temporada_copa.text = tr("HISTORIAL_SUBTITULO_COPA")
+	lbl_label_copa_ronda_actual.text                = tr("HISTORIAL_LABEL_COPA_RONDA_ACTUAL")
+	lbl_label_copa_rondas_ganadas_temporada.text    = tr("HISTORIAL_LABEL_COPA_RONDAS_GANADAS_TMP")
+	lbl_label_copa_gf_temporada.text   = tr("HISTORIAL_LABEL_COPA_GF_TMP")
+	lbl_label_copa_gc_temporada.text   = tr("HISTORIAL_LABEL_COPA_GC_TMP")
+	lbl_titulo_historial.text         = tr("HISTORIAL_TITULO_HISTORIAL")
+	lbl_subtitulo_historial_liga.text = tr("HISTORIAL_SUBTITULO_LIGA")
+	lbl_partidos_totales_label.text   = tr("HISTORIAL_LABEL_PARTIDOS_TOTALES")
+	lbl_label_pg_totales.text         = tr("HISTORIAL_LABEL_PG_TOTALES")
+	lbl_label_pe_totales.text         = tr("HISTORIAL_LABEL_PE_TOTALES")
+	lbl_label_pp_totales.text         = tr("HISTORIAL_LABEL_PP_TOTALES")
+	lbl_label_gf_totales.text         = tr("HISTORIAL_LABEL_GF_TOTALES")
+	lbl_label_gc_totales.text         = tr("HISTORIAL_LABEL_GC_TOTALES")
+	lbl_label_trofeos.text            = tr("HISTORIAL_LABEL_TROFEOS")
+	lbl_label_ascensos.text           = tr("HISTORIAL_LABEL_ASCENSOS")
+	lbl_label_descensos.text          = tr("HISTORIAL_LABEL_DESCENSOS")
+	lbl_label_mejor_division.text     = tr("HISTORIAL_LABEL_MEJOR_DIVISION")
+	lbl_label_racha_maxima.text       = tr("HISTORIAL_LABEL_RACHA_MAXIMA")
+	lbl_subtitulo_historial_copa.text = tr("HISTORIAL_SUBTITULO_COPA")
+	lbl_label_copa_trofeos.text                 = tr("HISTORIAL_LABEL_COPA_TROFEOS")
+	lbl_label_copa_partidos_totales.text        = tr("HISTORIAL_LABEL_COPA_PARTIDOS_TOTALES")
+	lbl_label_copa_rondas_ganadas_totales.text  = tr("HISTORIAL_LABEL_COPA_RONDAS_GANADAS_TOT")
+	lbl_label_copa_rondas_perdidas_totales.text = tr("HISTORIAL_LABEL_COPA_RONDAS_PERDIDAS_TOT")
+	lbl_label_copa_gf_totales.text    = tr("HISTORIAL_LABEL_COPA_GF_TOTALES")
+	lbl_label_copa_gc_totales.text    = tr("HISTORIAL_LABEL_COPA_GC_TOTALES")
 	actualizar_ui()
+
 
 func actualizar_ui() -> void:
 	_actualizar_temporada_liga()
@@ -49,7 +136,7 @@ func actualizar_ui() -> void:
 	_actualizar_historial_copa()
 
 func _actualizar_temporada_liga() -> void:
-	lbl_temporada.text    = "T%d" % GameManager.temporada
+	lbl_temporada.text    = tr("HISTORIAL_TEMPORADA_FORMATO").format({"n": GameManager.temporada})
 	lbl_division.text     = GameManager.get_nombre_division()
 	lbl_puntos.text       = str(GameManager.puntos)
 	lbl_ganados.text      = str(GameManager.partidos_ganados)
@@ -57,25 +144,26 @@ func _actualizar_temporada_liga() -> void:
 	lbl_perdidos.text     = str(GameManager.partidos_perdidos)
 	lbl_gf.text           = str(GameManager.goles_favor)
 	lbl_gc.text           = str(GameManager.goles_contra)
-	if GameManager.racha_actual > 0:
-		lbl_racha_actual.text = "%d victorias" % GameManager.racha_actual
-	else:
-		lbl_racha_actual.text = "0 victorias"
+	# tr_n() elige la clave singular o plural según las reglas de plural del
+	# idioma actual y el valor de n (0 -> plural en es/en/pt, 1 -> singular).
+	lbl_racha_actual.text = tr_n(
+		"HISTORIAL_RACHA_VICTORIAS", "HISTORIAL_RACHA_VICTORIAS_PLURAL", GameManager.racha_actual
+	).format({"n": GameManager.racha_actual})
 
 # Aparte porque tiene varios estados posibles (todavía bloqueada / bracket
 # sin generar / en curso), a diferencia del resto de campos que son un
 # simple número.
 func _actualizar_temporada_copa() -> void:
 	if GameManager.nivel_prestigio < 1:
-		lbl_copa_ronda_actual.text = "Bloqueada (prestigia para desbloquearla)"
+		lbl_copa_ronda_actual.text = tr("HISTORIAL_COPA_BLOQUEADA")
 	elif GameManager.copa_rondas_totales <= 0:
-		lbl_copa_ronda_actual.text = "Se genera al empezar la temporada"
+		lbl_copa_ronda_actual.text = tr("HISTORIAL_COPA_GENERANDO")
 	else:
 		var nombre_ronda: String = GameManager.nombre_ronda_copa(
 			GameManager.copa_ronda_actual, GameManager.copa_rondas_totales
 		)
 		if GameManager.copa_decidida:
-			lbl_copa_ronda_actual.text = "%s — decidida esta temporada" % nombre_ronda
+			lbl_copa_ronda_actual.text = tr("HISTORIAL_COPA_RONDA_DECIDIDA").format({"ronda": nombre_ronda})
 		else:
 			lbl_copa_ronda_actual.text = nombre_ronda
 
@@ -97,8 +185,8 @@ func _actualizar_historial_liga() -> void:
 	lbl_racha_max.text    = str(GameManager.racha_maxima)
 
 func _actualizar_historial_copa() -> void:
-	lbl_copa_trofeos.text            = str(GameManager.copa_trofeos_totales)
-	lbl_copa_partidos_tot.text       = str(GameManager.copa_partidos_totales)
+	lbl_copa_trofeos.text             = str(GameManager.copa_trofeos_totales)
+	lbl_copa_partidos_tot.text        = str(GameManager.copa_partidos_totales)
 	lbl_copa_rondas_ganadas_tot.text  = str(GameManager.copa_rondas_ganadas_totales)
 	lbl_copa_rondas_perdidas_tot.text = str(GameManager.copa_rondas_perdidas_totales)
 	lbl_copa_gf_tot.text              = str(GameManager.copa_goles_favor_totales)
@@ -115,3 +203,8 @@ func _on_prestigio_realizado(_nuevo_nivel: int) -> void:
 
 func _on_copa_partido_jugado(_resultado: Dictionary) -> void:
 	actualizar_ui()
+
+# Igual que en AjustesTab.gd: cualquier cambio de idioma (incluido el que
+# provoca el propio jugador) vuelve a pintar esta pestaña al momento.
+func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
+	_aplicar_textos_estaticos()

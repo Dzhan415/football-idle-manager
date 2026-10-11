@@ -4,16 +4,17 @@
 [ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="2_c01mt"]
 [ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scripts/ClubTab.gd" id="2_rvslj"]
 [ext_resource type="Texture2D" uid="uid://cys5ppncbj837" path="res://assets/images/fondo_estadio.png" id="2_wp0k4"]
-[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://EstadioTab.gd" id="3_0bbpv"]
+[ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scripts/EstadioTab.gd" id="3_0bbpv"]
 [ext_resource type="StyleBox" uid="uid://cmljqxbuleabd" path="res://assets/theme/panel_tab.tres" id="4_lhr70"]
 [ext_resource type="Texture2D" uid="uid://cf4nvkyciqxr5" path="res://assets/images/coin_gold.png" id="4_q8u5g"]
-[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://LigaTab.gd" id="4_rarhs"]
+[ext_resource type="Script" uid="uid://p7cysj28n17e" path="res://scripts/LigaTab.gd" id="4_rarhs"]
 [ext_resource type="Texture2D" uid="uid://bm16gu2n2dale" path="res://assets/images/escudo_cdm.png" id="5_jlsqs"]
 [ext_resource type="Script" uid="uid://r1adhb8jbdfa" path="res://scripts/MercadoTab.gd" id="9_mwfav"]
 [ext_resource type="PackedScene" uid="uid://p3kte8a3ylr4" path="res://scenes/Tabs/MercadoTab.tscn" id="10_wp0k4"]
 [ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
 [ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
 [ext_resource type="Script" uid="uid://bfi0elfktc2cq" path="res://scripts/CopaTab.gd" id="14_copa1"]
+[ext_resource type="Script" uid="uid://b7ri6awok52aw" path="res://scripts/AjustesTab.gd" id="15_3p2gp"]
 
 [sub_resource type="Theme" id="Theme_nxtc6"]
 default_font = ExtResource("2_c01mt")
@@ -192,14 +193,12 @@ layout_mode = 2
 
 [node name="RondaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1379594225]
 layout_mode = 2
-text = "Copa"
 
 [node name="RivalLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1563567220]
 layout_mode = 2
 
 [node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=2022427316]
 layout_mode = 2
-text = "🏆 Jugar Copa"
 
 [node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=659484583]
 layout_mode = 2
@@ -208,3 +207,22 @@ layout_mode = 2
 visible = false
 layout_mode = 2
 metadata/_tab_index = 6
+
+[node name="Ajustes" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=17792737]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("15_3p2gp")
+metadata/_tab_index = 7
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Ajustes" unique_id=464348420]
+layout_mode = 2
+
+[node name="TituloLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Ajustes/VBoxContainer" unique_id=596911239]
+layout_mode = 2
+
+[node name="IdiomaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Ajustes/VBoxContainer" unique_id=77228781]
+layout_mode = 2
+
+[node name="IdiomaOptionButton" type="OptionButton" parent="CanvasLayer/UI/TabContainer/Ajustes/VBoxContainer" unique_id=1520964004]
+layout_mode = 2

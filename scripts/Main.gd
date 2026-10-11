@@ -1,4 +1,3 @@
-# scripts/Main.gd
 extends Node
 
 @onready var fichas_label: Label  = $CanvasLayer/UI/TopBar/HBoxContainer/FichasLabel
@@ -11,40 +10,91 @@ const TAMANO_ICONO_TOKEN: Vector2 = Vector2(30, 30)
 
 # ── Tutorial ───────────────────────────────────────────────────────────────
 # Clave del mensaje de cada pestaña, en el MISMO orden que el TabContainer:
-# Club → Mercado → Plantilla → Estadio → Liga → Copa → Historial.
-# "" = esa pestaña no tiene mensaje propio (ninguna ahora mismo).
-# Si algún día cambias el orden de las pestañas, cambia también este array.
+# Club → Mercado → Plantilla → Estadio → Liga → Copa → Historial → Ajustes.
+# "" = esa pestaña no tiene mensaje propio (Ajustes, ahora mismo).
+# Son identificadores (flags del save): NO se traducen.
+# Si algún día cambias el orden de las pestañas, cambia también este array
+# y CLAVES_TITULO_PESTANA.
 const CLAVES_POR_PESTANA: Array[String] = [
-	"club", "mercado", "plantilla", "estadio", "liga", "copa", "historial"
+	"club", "mercado", "plantilla", "estadio", "liga", "copa", "historial", ""
+]
+
+# Clave de traducción del título de cada pestaña, MISMO orden que arriba.
+const CLAVES_TITULO_PESTANA: Array[String] = [
+	"COMUN_PESTANA_CLUB", "COMUN_PESTANA_MERCADO", "COMUN_PESTANA_PLANTILLA",
+	"COMUN_PESTANA_ESTADIO", "COMUN_PESTANA_LIGA", "COMUN_PESTANA_COPA",
+	"COMUN_PESTANA_HISTORIAL", "COMUN_PESTANA_AJUSTES",
 ]
 
 var _tabs: TabContainer
 var _dialogo_ayuda: AcceptDialog
 
 # ── Manual (Bloque 5) ───────────────────────────────────────────────────────
-# Secciones del Manual completo. "divisiones" NO usa el campo "texto": esa
-# sección se rellena con una tabla generada por código en
-# _rellenar_tabla_divisiones() (Bloque 5.2), porque necesita recalcularse
-# según el nivel de Prestigio y la división actual. Prestigio y Economía
-# (Bloque 5.3) sí son texto fijo, ya que explican reglas, no datos que
-# cambien turno a turno.
+# Secciones del Manual completo. Cada sección guarda su id (identificador
+# interno, no se traduce) y la CLAVE de su título. El texto NO está aquí:
+# se genera al abrir la sección en _texto_seccion_manual(), a partir de las
+# claves MANUAL_* del CSV (así siempre sale en el idioma actual).
+# "divisiones" no tiene texto: es una tabla generada por código en
+# _rellenar_tabla_divisiones().
 const SECCIONES_MANUAL: Array[Dictionary] = [
-	{"id": "divisiones", "titulo": "Divisiones", "texto": ""},
-
-	{"id": "prestigio", "titulo": "Prestigio", "texto": "Prestigiar (Legado del Club)\n\nPrestigiar es la forma que tiene el club de empezar una nueva era sin partir del todo de cero. Se desbloquea en cuanto seas CAMPEÓN de Primera División I — no vale solo con llegar, hay que ganarla — y a partir de ahí la decisión es tuya: prestigias cuando quieras desde la pestaña Club, nunca es automático.\n\nAl prestigiar, tu división vuelve a Provincial III, y también se reinician el Estadio, el Entrenador y toda la Plantilla, como si empezaras una pretemporada desde cero. Pero no todo se pierde: conservas tus Tokens, los logros que ya has reclamado, y todas tus estadísticas de por vida — trofeos, ascensos, la mejor división que has alcanzado alguna vez...\n\nY de propina, cada Prestigio trae ventajas que se quedan contigo para siempre: 5 Tokens de golpe solo por dar el paso, y un +10% permanente en tu producción de Fichas que se va acumulando con cada ciclo que completes. Tampoco vuelves a empezar exactamente igual que la primera vez: tu overall de equipo arranca algo más alto (+4 por cada Prestigio ya hecho), así que el primer tramo no se siente tan cuesta arriba.\n\nEso sí, los rivales también aprenden de la experiencia: en cada ciclo se vuelven un poco más duros en todas las divisiones (+8 de overall), aunque tu propio tope de overall sube exactamente lo mismo, para que la distancia entre vosotros nunca se dispare. Y mejorar el Estadio o entrenar a tus jugadores cuesta un poquito más caro con cada Prestigio (+5% acumulado), lo justo para que cada ciclo siga pidiéndote algo de esfuerzo.\n\nLa primera vez que prestigias, además, pasa algo especial: se desbloquea la Copa, una competición nueva a eliminatorias que a partir de ahí se juega en paralelo a tu Liga de siempre."},
-
-	{"id": "economia", "titulo": "Economía", "texto": "Fichas\n\nSon la moneda del día a día, la que mueve el club: las genera tu Estadio solo con el paso del tiempo (incluso con el juego cerrado), y también las ganas jugando partidos de Liga y Copa, viendo vídeos recompensados, o al reclamar algunos logros.\n\nTe las gastarás sobre todo en fichar jugadores en el Mercado normal, en mejorar cualquier edificio del Estadio, y en entrenar a los jugadores que ya tienes en la Plantilla. También hacen falta, junto con Tokens, para desbloquear al Entrenador o para fichar en el Mercado Premium — y si te gusta personalizar tu Estadio (nombre, bandera, césped), el primer cambio de cada uno es gratis, pero a partir del segundo también se paga en Fichas.\n\n\nTokens\n\nSon la moneda especial, mucho más escasa, y por eso se reservan para las decisiones importantes. Los consigues ascendiendo de un tier de división al siguiente (cuanto más alto el tier, más Tokens caen), siendo campeón absoluto de Primera División I, cada 10 niveles que subas Palco VIP o Academia, ganando una final de Copa, prestigiando, o al reclamar logros de las categorías más exigentes (Trofeos, Copa, Prestigio, rachas...).\n\nSe van en desbloquear Palco VIP (5) y Academia (10), en desbloquear al Entrenador (1, junto con Fichas), en fichar en el Mercado Premium (entre 1 y 3 según tu overall, también junto con Fichas), en forzar una rotación anticipada del Mercado o del Mercado Premium (entre 1 y 4, según cuánto falte para que rote sola), y en cambiar el nombre o el escudo del club a partir del segundo cambio de cada uno."},
+	{"id": "divisiones", "titulo": "MANUAL_SECCION_DIVISIONES"},
+	{"id": "prestigio",  "titulo": "MANUAL_SECCION_PRESTIGIO"},
+	{"id": "economia",   "titulo": "MANUAL_SECCION_ECONOMIA"},
 ]
 
+# Párrafos de cada sección, en orden. Se unen con una línea en blanco
+# (el CSV no admite saltos de línea dentro de las celdas).
+const PARRAFOS_MANUAL: Dictionary = {
+	"prestigio": [
+		"MANUAL_PRESTIGIO_TITULO", "MANUAL_PRESTIGIO_P1", "MANUAL_PRESTIGIO_P2",
+		"MANUAL_PRESTIGIO_P3", "MANUAL_PRESTIGIO_P4", "MANUAL_PRESTIGIO_P5",
+	],
+	"economia": [
+		"MANUAL_ECONOMIA_FICHAS_TITULO", "MANUAL_ECONOMIA_FICHAS_P1", "MANUAL_ECONOMIA_FICHAS_PREMIO",
+		"MANUAL_ECONOMIA_FICHAS_P2",
+		"MANUAL_ECONOMIA_TOKENS_TITULO", "MANUAL_ECONOMIA_TOKENS_P1", "MANUAL_ECONOMIA_TOKENS_P2",
+	],
+}
+
+# Números que aparecen en el texto del Manual. Van como placeholders (los
+# textos del CSV llevan {tokens_prestigio}, {pct_produccion}...) y se leen
+# de las constantes de GameManager, así que cambiar el balance se refleja
+# solo en el Manual, sin tocar las traducciones.
+func _numeros_manual() -> Dictionary:
+	return {
+		"tokens_prestigio": GameManager.TOKENS_POR_PRESTIGIO,
+		# Premio de fin de temporada (ver _fichas_participacion() en GameManager).
+		"pct_segundo": roundi(GameManager.FRACCION_PREMIO_SEGUNDO * 100.0),
+		"pct_ultimo": roundi(GameManager.FRACCION_PREMIO_ULTIMO * 100.0),
+		"pct_produccion": roundi(GameManager.PRESTIGIO_BONUS_PRODUCCION_POR_NIVEL * 100.0),
+		"ovr_inicio": GameManager.BONUS_OVR_INICIAL_POR_PRESTIGIO,
+		"ovr_rivales": GameManager.BONUS_OVR_POR_PRESTIGIO,
+		"coste_pct": roundi(GameManager.BONUS_COSTE_PORCENTAJE_POR_PRESTIGIO * 100.0),
+		"niveles_token": GameManager.INTERVALO_HITO_TOKENS,
+		"coste_palco": GameManager.COSTE_TOKEN_PALCO_VIP,
+		"coste_academia": GameManager.COSTE_TOKEN_ACADEMIA,
+		"coste_entrenador": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR,
+		# El precio premium no tiene constantes propias: se deduce de los
+		# umbrales de _calcular_tokens_premium() (overall bajo / muy alto).
+		"premium_min": GameManager._calcular_tokens_premium(0),
+		"premium_max": GameManager._calcular_tokens_premium(100000),
+		"rotar_min": GameManager.COSTE_ROTACION_TRAMO_4,
+		"rotar_max": GameManager.COSTE_ROTACION_TRAMO_1,
+	}
+
 var _manual_panel: Control
+var _manual_titulo: Label
+var _manual_boton_volver: Button
 var _manual_label_contenido: Label
 var _manual_grid_divisiones: GridContainer
 var _manual_botones_seccion: Dictionary = {}
+var _manual_seccion_actual: String = ""
 
 func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(_on_fichas_actualizadas)
 	GameManager.produccion_actualizada.connect(_on_produccion_actualizada)
 	GameManager.tokens_actualizados.connect(_on_tokens_actualizados)
+	GameManager.idioma_cambiado.connect(_on_idioma_cambiado)
 	_on_fichas_actualizadas(GameManager.fichas)
 	_on_produccion_actualizada(GameManager.fichas_por_segundo)
 	_on_tokens_actualizados(GameManager.tokens)
@@ -64,6 +114,25 @@ func _on_produccion_actualizada(fps: float) -> void:
 func _on_tokens_actualizados(cantidad: int) -> void:
 	tokens_label.text = str(cantidad)
 
+# ── Cambio de idioma ───────────────────────────────────────────────────────
+# Patrón (a): repinta lo estático (títulos de pestañas, textos fijos del
+# Manual) y, si el Manual está abierto, vuelve a generar la sección visible.
+# El parámetro es opcional por si la señal emite el código de idioma.
+func _on_idioma_cambiado(_idioma = null) -> void:
+	_aplicar_titulos_pestanas()
+	_aplicar_textos_manual()
+	if _manual_panel != null and _manual_panel.visible:
+		_mostrar_seccion_manual(_manual_seccion_actual)
+
+# Títulos de las pestañas del TabContainer. Se llama al arrancar (desde
+# _iniciar_tutorial, en cuanto _tabs existe) y en cada cambio de idioma.
+func _aplicar_titulos_pestanas() -> void:
+	if _tabs == null:
+		return
+	var total: int = mini(_tabs.get_tab_count(), CLAVES_TITULO_PESTANA.size())
+	for i in range(total):
+		_tabs.set_tab_title(i, tr(CLAVES_TITULO_PESTANA[i]))
+
 # ── Tutorial ───────────────────────────────────────────────────────────────
 func _iniciar_tutorial() -> void:
 	# Busco el TabContainer por tipo, así no dependo de una ruta que no conozco.
@@ -73,6 +142,9 @@ func _iniciar_tutorial() -> void:
 		return
 	_tabs = encontrados[0]
 	_tabs.tab_changed.connect(_on_tab_changed)
+	# Antes del await de la intro, para que los títulos salgan traducidos
+	# desde el primer frame.
+	_aplicar_titulos_pestanas()
 
 	# Intro primero. Si se muestra, espero a que se cierre (el diálogo se
 	# libera al cerrarse, y eso emite tree_exited) antes de enseñar el
@@ -96,6 +168,7 @@ func _mostrar_tutorial_de_pestana(indice: int) -> void:
 # ── Botón "?" (ayuda contextual) ───────────────────────────────────────────
 # Se crea por código y se añade AL FINAL del HBoxContainer del TopBar
 # (después de fichas, producción y tokens), así no hay que tocar la escena.
+# El "?" es universal: no necesita traducción.
 func _crear_boton_ayuda() -> void:
 	var contenedor: Node = get_node_or_null("CanvasLayer/UI/TopBar/HBoxContainer")
 	if contenedor == null:
@@ -126,6 +199,8 @@ func _on_ayuda_pulsada() -> void:
 # construido por código dentro de CanvasLayer (no toca la escena). Tiene
 # una barra lateral con las secciones y, a la derecha, el texto de la
 # sección elegida. Empieza oculto; se abre con abrir_manual().
+# Los textos se asignan en _aplicar_textos_manual(), no aquí, para poder
+# repintarlos al cambiar de idioma.
 func _construir_manual() -> void:
 	var capa: Node = get_node_or_null("CanvasLayer")
 	if capa == null:
@@ -141,7 +216,9 @@ func _construir_manual() -> void:
 	capa.add_child(_manual_panel)
 
 	var fondo := ColorRect.new()
-	fondo.color = Color(0, 0, 0, 0.9)
+	# Opaco (alfa 1.0): con 0.9 se transparentaban las pestañas y los
+	# textos de la pantalla de debajo, y estorbaban al leer el Manual.
+	fondo.color = Color(0, 0, 0, 1.0)
 	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_manual_panel.add_child(fondo)
 
@@ -160,15 +237,13 @@ func _construir_manual() -> void:
 	# Cabecera: título + botón "Volver".
 	var cabecera := HBoxContainer.new()
 	vertical.add_child(cabecera)
-	var titulo := Label.new()
-	titulo.text = "Manual completo"
-	titulo.add_theme_font_size_override("font_size", 22)
-	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cabecera.add_child(titulo)
-	var boton_volver := Button.new()
-	boton_volver.text = "Volver"
-	boton_volver.pressed.connect(_cerrar_manual)
-	cabecera.add_child(boton_volver)
+	_manual_titulo = Label.new()
+	_manual_titulo.add_theme_font_size_override("font_size", 22)
+	_manual_titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cabecera.add_child(_manual_titulo)
+	_manual_boton_volver = Button.new()
+	_manual_boton_volver.pressed.connect(_cerrar_manual)
+	cabecera.add_child(_manual_boton_volver)
 
 	# Cuerpo: barra lateral de secciones + texto de la sección elegida.
 	var cuerpo := HBoxContainer.new()
@@ -181,7 +256,6 @@ func _construir_manual() -> void:
 	cuerpo.add_child(barra_lateral)
 	for seccion: Dictionary in SECCIONES_MANUAL:
 		var boton_seccion := Button.new()
-		boton_seccion.text = seccion["titulo"]
 		boton_seccion.toggle_mode = true
 		# La clave se captura en el lambda para saber qué sección abrir,
 		# aunque el bucle siga avanzando.
@@ -214,10 +288,23 @@ func _construir_manual() -> void:
 	_manual_grid_divisiones.visible = false
 	contenido.add_child(_manual_grid_divisiones)
 
+	_aplicar_textos_manual()
+
 	# A partir de aquí el botón "Manual completo" de los popups de ayuda
 	# deja de estar en gris.
 	Tutorial.manual_disponible = true
 	Tutorial.manual_solicitado.connect(_on_manual_solicitado)
+
+# Repinta los textos ESTÁTICOS del Manual (título, "Volver", botones de
+# sección). El contenido de la sección visible se regenera aparte, en
+# _mostrar_seccion_manual().
+func _aplicar_textos_manual() -> void:
+	if _manual_panel == null:
+		return
+	_manual_titulo.text = tr("MANUAL_TITULO")
+	_manual_boton_volver.text = tr("MANUAL_BOTON_VOLVER")
+	for seccion: Dictionary in SECCIONES_MANUAL:
+		_manual_botones_seccion[seccion["id"]].text = tr(seccion["titulo"])
 
 # Pestaña de origen -> sección más relacionada. Si la pestaña no tiene
 # una relación clara (Mercado, Estadio, Historial...), se abre por la
@@ -244,6 +331,7 @@ func _cerrar_manual() -> void:
 	_manual_panel.visible = false
 
 func _mostrar_seccion_manual(id_seccion: String) -> void:
+	_manual_seccion_actual = id_seccion
 	if id_seccion == "divisiones":
 		_manual_label_contenido.visible = false
 		_manual_grid_divisiones.visible = true
@@ -251,13 +339,27 @@ func _mostrar_seccion_manual(id_seccion: String) -> void:
 	else:
 		_manual_grid_divisiones.visible = false
 		_manual_label_contenido.visible = true
-		for seccion: Dictionary in SECCIONES_MANUAL:
-			if seccion["id"] == id_seccion:
-				_manual_label_contenido.text = seccion["texto"]
-				break
+		# El texto se genera AQUÍ, al pulsar, no al arrancar.
+		_manual_label_contenido.text = _texto_seccion_manual(id_seccion)
 	# Resalta el botón de la sección activa y suelta los demás.
 	for id_boton: String in _manual_botones_seccion:
 		_manual_botones_seccion[id_boton].button_pressed = (id_boton == id_seccion)
+
+# Une los párrafos de la sección (cada uno traducido con tr()) y rellena
+# los placeholders con números y nombres de división reales.
+# {division}         = la división de la cima (nivel NIVEL_DIVISION_MAXIMO).
+# {division_inicial} = a la que vuelves al prestigiar (nivel 1).
+func _texto_seccion_manual(id_seccion: String) -> String:
+	if not PARRAFOS_MANUAL.has(id_seccion):
+		return ""
+	var datos: Dictionary = _numeros_manual()
+	datos["division"] = GameManager.nombre_division_por_nivel(GameManager.NIVEL_DIVISION_MAXIMO)
+	datos["division_inicial"] = GameManager.nombre_division_por_nivel(1)
+
+	var parrafos: Array[String] = []
+	for clave: String in PARRAFOS_MANUAL[id_seccion]:
+		parrafos.append(tr(clave).format(datos))
+	return "\n\n".join(parrafos)
 
 # ── Manual (Bloque 5.2: tabla de Divisiones) ───────────────────────────────
 # Se reconstruye CADA VEZ que se abre esta sección (no una sola vez al
@@ -272,9 +374,9 @@ func _rellenar_tabla_divisiones() -> void:
 
 	var bonus_prestigio: int = GameManager.nivel_prestigio * GameManager.BONUS_OVR_POR_PRESTIGIO
 
-	_agregar_celda_divisiones("División", false, true)
-	_agregar_celda_divisiones("Equipos", false, true)
-	_agregar_celda_divisiones("Overall rivales", false, true)
+	_agregar_celda_divisiones(tr("MANUAL_COL_DIVISION"), false, true)
+	_agregar_celda_divisiones(tr("MANUAL_COL_EQUIPOS"), false, true)
+	_agregar_celda_divisiones(tr("MANUAL_COL_OVERALL_RIVALES"), false, true)
 
 	for nivel in range(1, GameManager.NIVEL_DIVISION_MAXIMO + 1):
 		var config: Dictionary = GameManager.CONFIG_DIVISIONES[nivel - 1]
@@ -282,6 +384,7 @@ func _rellenar_tabla_divisiones() -> void:
 		var ovr_min: int        = config["ovr_min"] + bonus_prestigio
 		var ovr_max: int        = config["ovr_max"] + bonus_prestigio
 
+		# nombre_division_por_nivel() da el nombre real en es y "Tier N" en en/pt.
 		_agregar_celda_divisiones(GameManager.nombre_division_por_nivel(nivel), es_actual, false)
 		_agregar_celda_divisiones(str(config["equipos"]), es_actual, false)
 		_agregar_celda_divisiones("%d - %d" % [ovr_min, ovr_max], es_actual, false)
@@ -319,6 +422,8 @@ func _ajustar_icono_token_topbar() -> void:
 	icono.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
 
 # ── Offline earnings popup ────────────────────────────────────────────────
+# Dos claves cortas unidas con "\n" (el CSV no admite saltos en celdas).
+# Los datos van como placeholders; "h"/"m"/"min" son iguales en los 3 idiomas.
 func _mostrar_offline_earnings() -> void:
 	if GameManager.offline_fichas_pendientes <= 0:
 		return
@@ -330,8 +435,11 @@ func _mostrar_offline_earnings() -> void:
 	else:
 		tiempo_texto = "%d min" % (segundos / 60)
 	var dialog := AcceptDialog.new()
-	dialog.title       = "¡Bienvenido de vuelta!"
-	dialog.dialog_text = "⏱ Estuviste fuera %s\n💵 Ganaste %s fichas" % [tiempo_texto, _fmt(fichas)]
+	dialog.title       = tr("COMUN_OFFLINE_TITULO")
+	dialog.dialog_text = "\n".join([
+		tr("COMUN_OFFLINE_FUERA").format({"tiempo": tiempo_texto}),
+		tr("COMUN_OFFLINE_GANASTE").format({"fichas": _fmt(fichas)}),
+	])
 	add_child(dialog)
 	dialog.popup_centered()
 	GameManager.offline_fichas_pendientes   = 0.0

@@ -9,6 +9,46 @@ var offline_fichas_pendientes: float = 0.0
 var offline_segundos_pendientes: int = 0
 
 # ─────────────────────────────────────────
+#  IDIOMA
+# ─────────────────────────────────────────
+# "" = el jugador nunca ha elegido idioma a mano todavía -> se detecta
+# el del dispositivo cada vez. En cuanto elige uno en Ajustes, se guarda
+# aquí y ya no se vuelve a detectar solo, aunque cambie el idioma del
+# dispositivo más adelante.
+var idioma_guardado: String = ""
+
+const IDIOMAS_SOPORTADOS: Array[String] = ["es", "en", "pt_BR"]
+
+# Traduce el idioma real del dispositivo a uno de nuestros 3 soportados.
+# Cualquier variante de portugués (Portugal, Brasil...) cae en "pt_BR"
+# porque es la única que tenemos; cualquier idioma que no sea es/pt cae
+# en inglés como idioma puente por defecto.
+func _detectar_idioma_dispositivo() -> String:
+	match OS.get_locale_language():
+		"es": return "es"
+		"pt": return "pt_BR"
+		_:    return "en"
+
+func idioma_actual() -> String:
+	if idioma_guardado != "":
+		return idioma_guardado
+	return _detectar_idioma_dispositivo()
+
+# Se llama una vez al arrancar (ver _ready()), antes de que ninguna
+# pestaña construya su UI, para que todo nazca ya en el idioma correcto.
+func aplicar_idioma() -> void:
+	TranslationServer.set_locale(idioma_actual())
+
+# La llama AjustesTab.gd cuando el jugador elige un idioma a mano.
+func cambiar_idioma(nuevo: String) -> void:
+	if not IDIOMAS_SOPORTADOS.has(nuevo) or nuevo == idioma_guardado:
+		return
+	idioma_guardado = nuevo
+	TranslationServer.set_locale(nuevo)
+	emit_signal("idioma_cambiado", nuevo)
+	guardar()
+
+# ─────────────────────────────────────────
 #  TUTORIAL — progreso de mensajes mostrados (Bloque Tutorial, parte 1)
 # ─────────────────────────────────────────
 # Diccionario simple clave -> bool: cada clave es un mensaje del tutorial
@@ -248,6 +288,13 @@ const TABLA_TOKENS_ASCENSO_TIER: Array = [1, 1, 2, 2, 3, 5]
 const TOKENS_CAMPEON_ABSOLUTO: int = 10
 const NIVEL_DIVISION_MAXIMO: int = 21
 
+# Premio de fin de temporada: todas las posiciones dan fichas.
+const FICHAS_BASE_TEMPORADA: float = 150.0
+const CRECIMIENTO_FICHAS_TEMPORADA: float = 1.35
+const FRACCION_PREMIO_SEGUNDO: float = 0.5   # 2º puesto
+const FRACCION_PREMIO_ULTIMO: float = 0.1    # último puesto
+
+
 # Recompensas por partido — 21 entradas (7 tiers × 3 sub-niveles del
 # Bloque 5). Las 21 divisiones están confirmadas jugables de extremo a
 # extremo (Provincial III → Primera División I), así que las 21 filas
@@ -345,6 +392,18 @@ func _sortear_rareza() -> int:
 			return i
 	return CONFIG_RAREZA.size() - 1  # por redondeos, cae aquí como último recurso
 
+# Claves de traducción de cada rareza. Los identificadores ("Normal",
+# "Destacado", "Estrella") son lo que se guarda en el save y lo que
+# comparan los match, así que NO se traducen: solo se traduce al pintar.
+const CLAVES_RAREZA: Dictionary = {
+	"Normal":    "COMUN_RAREZA_NORMAL",
+	"Destacado": "COMUN_RAREZA_DESTACADO",
+	"Estrella":  "COMUN_RAREZA_ESTRELLA",
+}
+
+func nombre_rareza(rareza: String) -> String:
+	return tr(CLAVES_RAREZA.get(rareza, "COMUN_RAREZA_NORMAL"))
+
 var tiempo_ultima_rotacion_premium: float          = 0.0
 const ROTACION_MERCADO_PREMIUM_SEGUNDOS: int       = 12 * 3600
 
@@ -409,7 +468,10 @@ func _multiplicador_coste_prestigio() -> float:
 # así el número de rondas es fijo por grupo de divisiones sin importar
 # cuántos equipos tenga tu Liga en ese momento — evita el problema real
 # de que Provincial (6 equipos) no tiene sitio para un bracket grande.
-const NOMBRES_RONDAS_COPA_MAX: Array = ["Dieciseisavos", "Octavos", "Cuartos", "Semifinal", "Final"]
+const CLAVES_RONDAS_COPA_MAX: Array = [
+	"COMUN_RONDA_DIECISEISAVOS", "COMUN_RONDA_OCTAVOS", "COMUN_RONDA_CUARTOS",
+	"COMUN_RONDA_SEMIFINAL", "COMUN_RONDA_FINAL"
+]
 
 # Rondas según nº de partidos de Liga esta temporada (= equipos - 1 de tu
 # división actual). Provincial/Regional (5) -> 3 rondas; 3ª/2ª
@@ -424,11 +486,11 @@ func _rondas_copa_para_division() -> int:
 		return 5
 
 # "indice_ronda" es 0-based dentro de las rondas_totales de ESTA
-# temporada (no siempre empieza en Dieciseisavos). Ej: con 3 rondas
-# totales, indice_ronda 0 = Cuartos, 1 = Semifinal, 2 = Final.
+# temporada (no siempre empieza en Dieciseisavos/Round of 32). Ej: con 3
+# rondas totales, indice_ronda 0 = Cuartos, 1 = Semifinal, 2 = Final.
 func nombre_ronda_copa(indice_ronda: int, rondas_totales: int) -> String:
-	var offset: int = NOMBRES_RONDAS_COPA_MAX.size() - rondas_totales
-	return NOMBRES_RONDAS_COPA_MAX[offset + indice_ronda]
+	var offset: int = CLAVES_RONDAS_COPA_MAX.size() - rondas_totales
+	return tr(CLAVES_RONDAS_COPA_MAX[offset + indice_ronda])
 
 # Rivales de Copa: banda de tu división + un plus fijo (una Copa cruza
 # categorías, se supone algo más dura que tu Liga habitual), + el mismo
@@ -589,14 +651,20 @@ func jugar_partido_copa() -> Dictionary:
 	var recompensa: float   = 0.0
 	var tokens_ganados: int = 0
 
+	# "ronda_indice" y "rondas_totales" van en bruto (números), no el nombre
+	# ya traducido: así quien reciba la señal puede llamar a
+	# nombre_ronda_copa() cuando le toque PINTAR el resultado, no cuando se
+	# jugó el partido, y el texto sale bien aunque el jugador cambie de
+	# idioma después de jugar (ver CopaTab.gd / _actualizar_resultado_label()).
 	var resultado: Dictionary = {
-		"rival":        copa_rival_actual["nombre"],
-		"ronda":        nombre_ronda_copa(copa_ronda_actual, copa_rondas_totales),
-		"gano":         gano,
-		"es_final":     es_final,
-		"goles_favor":  goles_favor_partido,
-		"goles_contra": goles_contra_partido,
-		"fue_penaltis": fue_penaltis,
+		"rival":          copa_rival_actual["nombre"],
+		"ronda_indice":   copa_ronda_actual,
+		"rondas_totales": copa_rondas_totales,
+		"gano":           gano,
+		"es_final":       es_final,
+		"goles_favor":    goles_favor_partido,
+		"goles_contra":   goles_contra_partido,
+		"fue_penaltis":   fue_penaltis,
 	}
 
 	# Bloque post-v0.7.1 (parte 4) — guarda esta ronda en el historial de la
@@ -958,8 +1026,15 @@ signal mercado_premium_actualizado
 signal plantilla_actualizada
 signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
 signal video_visto(fichas_ganadas: float)
+signal idioma_cambiado(nuevo_idioma: String)
 
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
+# Se dispara al pulsar "Nueva Temporada" (ver nueva_temporada()), aparte de
+# temporada_finalizada (que se dispara justo ANTES, al terminar la jornada
+# final de la temporada anterior). Permite que pestañas como Copa se
+# refresquen solas en cuanto arranca la nueva temporada, sin tener que
+# esperar a que se juegue el primer partido de Liga.
+signal temporada_iniciada
 signal prestigio_realizado(nuevo_nivel_prestigio: int)
 
 # Señales del sistema de Club / Logros
@@ -980,6 +1055,7 @@ signal logro_alcanzado(categoria: String, cantidad: int, fichas_ganadas: float, 
 # ─────────────────────────────────────────
 func _ready() -> void:
 	cargar()
+	aplicar_idioma()
 	if rivales.is_empty():
 		_generar_rivales()
 	if calendario_temporada.is_empty():
@@ -1089,6 +1165,17 @@ func cambiar_nombre_club(nuevo_nombre: String) -> bool:
 	emit_signal("club_nombre_actualizado", club_nombre)
 	guardar()
 	return true
+
+
+# Nombre del club tal y como se debe MOSTRAR. Si el jugador nunca lo ha
+# renombrado (nombre_cambiado_gratis sigue en false), se muestra el "Tu Club"
+# traducido al idioma actual; el valor guardado ("Tu Club") no se toca, así
+# que los saves existentes siguen valiendo. En cuanto cambia el nombre una
+# vez, ese flag pasa a true y se muestra el nombre que puso.
+func nombre_club_mostrado() -> String:
+	if nombre_cambiado_gratis:
+		return club_nombre
+	return tr("CLUB_NOMBRE_POR_DEFECTO")
 
 
 func cambiar_escudo_club(indice: int) -> bool:
@@ -1262,6 +1349,11 @@ func _calcular_tokens_hito(base: int, multiplicador: float, nivel: int) -> int:
 	var tier: int = (nivel / INTERVALO_HITO_TOKENS) - 1
 	return int(round(base * pow(multiplicador, tier)))
 
+# "nombre_edificio" es una CLAVE de traducción (ej. "ESTADIO_NOMBRE_PALCO_VIP"),
+# no el nombre ya traducido — quien reciba la señal hito_edificio_alcanzado
+# es responsable de traducirla al pintarla (ver EstadioTab.gd), igual que
+# nombre_ronda_copa() en el bloque de Copa, para que no se quede congelada
+# en el idioma de cuando se alcanzó el hito si el jugador cambia después.
 func _comprobar_hito_tokens(nivel: int, base: int, multiplicador: float, nombre_edificio: String) -> void:
 	if nivel % INTERVALO_HITO_TOKENS != 0:
 		return
@@ -1378,7 +1470,7 @@ func mejorar_palco_vip() -> bool:
 		palco_vip_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
-		_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "Palco VIP")
+		_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "ESTADIO_NOMBRE_PALCO_VIP")
 		_comprobar_logros_estadio()
 		return true
 	return false
@@ -1402,7 +1494,7 @@ func mejorar_academia() -> bool:
 		academia_nivel += 1
 		recalcular_produccion()
 		emit_signal("estadio_mejorado", "Academia", academia_nivel)
-		_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "Academia")
+		_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "ESTADIO_NOMBRE_ACADEMIA")
 		_comprobar_logros_estadio()
 		return true
 	return false
@@ -1502,12 +1594,11 @@ func overall_al_tope() -> bool:
 func aviso_tope_overall() -> String:
 	if overall_al_tope():
 		if ha_sido_campeon_max:
-			return "Tope de overall alcanzado: ya no sube más en este ciclo. Ya puedes prestigiar desde Club."
-		return "Tope de overall alcanzado: ya no sube más en este ciclo. Para prestigiar te falta ganar Primera División I."
+			return tr("COMUN_AVISO_TOPE_PRESTIGIAR")
+		return tr("COMUN_AVISO_TOPE_FALTA_CAMPEON").format({"division": nombre_division_por_nivel(NIVEL_DIVISION_MAXIMO)})
 	if mercado_al_maximo():
-		return "Mercado al máximo (%d). Fichar más ya no lo sube: solo sirve para tener más jugadores que entrenar." % OVERALL_MAXIMO_EQUIPO
+		return tr("COMUN_AVISO_MERCADO_MAXIMO").format({"max": OVERALL_MAXIMO_EQUIPO})
 	return ""
-
 
 # ─────────────────────────────────────────
 #  PRESTIGIO — "Legado del Club"
@@ -1626,12 +1717,20 @@ func get_nombre_division() -> String:
 # no solo la división actual — sin tener que duplicar esta fórmula (y
 # sin arriesgarse a que se quede desactualizada como pasó con la fórmula
 # vieja de 15 divisiones que tenía HistorialTab.gd).
+# En español se mantienen los nombres reales de tier ("Regional · II",
+# etc.). En inglés y portugués, para no traducir 7 nombres reales de
+# categorías de fútbol que no existen fuera de España, se usa "Tier N"
+# genérico con el nivel invertido (nivel 1 -> Tier 21, nivel 21 -> Tier 1).
 func nombre_division_por_nivel(nivel: int) -> String:
-	var idx: int      = nivel - 1
-	var tier_idx: int = idx / 3
-	var sub_idx: int  = idx % 3
-	var sub_nombres   = ["III", "II", "I"]
-	return "%s · %s" % [NOMBRES_TIERS_DIVISION[tier_idx], sub_nombres[sub_idx]]
+	if idioma_actual() == "es":
+		var idx: int      = nivel - 1
+		var tier_idx: int = idx / 3
+		var sub_idx: int  = idx % 3
+		var sub_nombres   = ["III", "II", "I"]
+		return "%s · %s" % [NOMBRES_TIERS_DIVISION[tier_idx], sub_nombres[sub_idx]]
+	else:
+		var tier_num: int = NIVEL_DIVISION_MAXIMO - nivel + 1  # nivel 1 -> Tier 21, nivel 21 -> Tier 1
+		return tr("COMUN_TIER_GENERICO").format({"n": tier_num})
 
 # Recompensa de fichas por partido, según la división actual (ver
 # CONFIG_RECOMPENSAS_PARTIDO más arriba). clamp() evita salirse del
@@ -1665,6 +1764,16 @@ func _generar_rivales() -> void:
 			"puntos":  0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0
 		})
 
+# Fichas de fin de temporada según posición. El 1º cobra el bonus base de
+# la división; del 2º al último baja linealmente de SEGUNDO a ULTIMO.
+func _fichas_participacion(posicion: int, total: int, nivel: int) -> float:
+	var base: float = FICHAS_BASE_TEMPORADA * pow(CRECIMIENTO_FICHAS_TEMPORADA, nivel - 1)
+	if posicion <= 1:
+		return base
+	var t: float = float(total - posicion) / float(maxi(total - 2, 1))
+	return base * lerpf(FRACCION_PREMIO_ULTIMO, FRACCION_PREMIO_SEGUNDO, t)
+	
+
 func _calcular_fin_temporada() -> void:
 	var clasificacion = get_clasificacion()
 	var posicion: int = 1
@@ -1677,6 +1786,7 @@ func _calcular_fin_temporada() -> void:
 	var fichas_bonus: float  = 0.0
 	var tokens_ganados: int  = 0
 	var resultado_temporada: String = "permanencia"
+	var nivel_jugado: int = nivel_division
 
 	if posicion == 1 and nivel_division < NIVEL_DIVISION_MAXIMO:
 		resultado_temporada = "campeon"
@@ -1692,7 +1802,7 @@ func _calcular_fin_temporada() -> void:
 		nivel_division += 1
 		# Recalibrado para 21 niveles (antes 1.6^14 con 15 niveles ya era
 		# grande; con 21 niveles 1.6^20 se dispara demasiado).
-		fichas_bonus = 150.0 * pow(1.35, nivel_division - 1)
+		fichas_bonus = _fichas_participacion(1, total, nivel_division)
 		añadir_fichas(fichas_bonus)
 
 		# Fix yo-yo (post-v0.8.0): ascensos/trofeos/tokens de cruce de tier
@@ -1739,6 +1849,11 @@ func _calcular_fin_temporada() -> void:
 		nivel_division       -= 1
 		descensos_totales    += 1
 
+# Premio para todas las posiciones que no han ascendido.
+	if resultado_temporada != "campeon":
+		fichas_bonus = _fichas_participacion(posicion, total, nivel_jugado)
+		añadir_fichas(fichas_bonus)
+
 	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
 
 func nueva_temporada() -> void:
@@ -1754,6 +1869,7 @@ func nueva_temporada() -> void:
 	_generar_rivales()
 	_generar_calendario_temporada()
 	guardar()
+	emit_signal("temporada_iniciada")
 
 # ─────────────────────────────────────────
 #  MERCADO NORMAL
@@ -2476,7 +2592,7 @@ func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 func get_clasificacion() -> Array:
 	var tabla = []
 	tabla.append({
-		"nombre": club_nombre, "es_jugador": true, "puntos": puntos,
+		"nombre": nombre_club_mostrado(), "es_jugador": true, "puntos": puntos,
 		"pg": partidos_ganados, "pe": partidos_empatados,
 		"pp": partidos_perdidos, "gf": goles_favor, "gc": goles_contra
 	})
@@ -2498,6 +2614,7 @@ const RUTA_GUARDADO = "user://savegame.json"
 func guardar() -> void:
 	var datos = {
 		"fichas": fichas, "tokens": tokens,
+		"idioma_guardado": idioma_guardado,
 		"tutorial_visto": tutorial_visto,
 		"gradas_norte_nivel": gradas_norte_nivel, "gradas_sur_nivel": gradas_sur_nivel,
 		"gradas_este_nivel": gradas_este_nivel,   "gradas_oeste_nivel": gradas_oeste_nivel,
@@ -2621,6 +2738,7 @@ func cargar() -> void:
 
 	fichas                          = datos.get("fichas", 0.0)
 	tokens                          = datos.get("tokens", 0)
+	idioma_guardado                 = datos.get("idioma_guardado", "")
 	tutorial_visto                  = datos.get("tutorial_visto", {})
 	gradas_norte_nivel              = datos.get("gradas_norte_nivel", 1)
 	gradas_sur_nivel                = datos.get("gradas_sur_nivel", 1)
