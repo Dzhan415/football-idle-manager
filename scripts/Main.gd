@@ -93,6 +93,7 @@ var _manual_seccion_actual: String = ""
 func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(_on_fichas_actualizadas)
 	GameManager.produccion_actualizada.connect(_on_produccion_actualizada)
+	GameManager.boost_actualizado.connect(_actualizar_fps_label)
 	GameManager.tokens_actualizados.connect(_on_tokens_actualizados)
 	GameManager.idioma_cambiado.connect(_on_idioma_cambiado)
 	_on_fichas_actualizadas(GameManager.fichas)
@@ -108,8 +109,17 @@ func _ready() -> void:
 func _on_fichas_actualizadas(cantidad: float) -> void:
 	fichas_label.text = "💵 " + _fmt(cantidad)
 
-func _on_produccion_actualizada(fps: float) -> void:
-	fps_label.text = "+%.2f/s" % fps
+func _on_produccion_actualizada(_fps: float) -> void:
+	_actualizar_fps_label()
+
+# Con el boost activo se muestra la producción ya duplicada, con un ⚡ para
+# que se note que es temporal. El valor base de GameManager no se toca.
+func _actualizar_fps_label() -> void:
+	var fps: float = GameManager.fichas_por_segundo
+	if GameManager.boost_activo():
+		fps_label.text = "+%.2f/s ⚡" % (fps * GameManager.BOOST_MULTIPLICADOR)
+	else:
+		fps_label.text = "+%.2f/s" % fps
 
 func _on_tokens_actualizados(cantidad: int) -> void:
 	tokens_label.text = str(cantidad)
