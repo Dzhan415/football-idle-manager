@@ -72,16 +72,12 @@ func marcar_tutorial_visto(clave: String) -> void:
 	guardar()
 
 # ─────────────────────────────────────────
-#  CLUB — IDENTIDAD (nombre y escudo)
+#  CLUB — IDENTIDAD (nombre)
 # ─────────────────────────────────────────
 var club_nombre: String        = "Tu Club"
-var club_escudo_indice: int    = -1     # -1 = todavía no ha elegido escudo
 var nombre_cambiado_gratis: bool = false
-var escudo_cambiado_gratis: bool = false
 
 const COSTE_TOKEN_CAMBIO_NOMBRE: int = 1
-const COSTE_TOKEN_CAMBIO_ESCUDO: int = 1
-const NUM_ESCUDOS_DISPONIBLES: int   = 20
 
 # ─────────────────────────────────────────
 #  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
@@ -813,6 +809,22 @@ const VIDEOS_MAXIMOS_DIA: int      = 25       # tope diario de seguridad (AdMob 
 const VIDEO_RECOMPENSA_MINUTOS: float = 15.0  # cada vídeo da 15 min de producción actual
 
 # ─────────────────────────────────────────
+#  BOOST ×2 DE PRODUCCIÓN (Fase 5)
+# ─────────────────────────────────────────
+# Solo duplica la producción PASIVA (se aplica en _on_idle_tick), no
+# fichas_por_segundo: así vídeos, partidos, logros, offline y precios del
+# Mercado no cambian. El boost corre en TIEMPO REAL: con el juego abierto
+# se descuenta en cada tick y, al volver tras cerrarlo, se resta el tiempo
+# que estuvo cerrado y las ganancias offline reciben el extra ×2 durante los
+# segundos de boost que quedaban (ver cargar()). Adelantar la hora del móvil
+# solo gasta el boost antes; atrasarla no lo alarga (se ignora el tiempo
+# negativo).
+const BOOST_COSTE_TOKENS: int      = 2
+const BOOST_DURACION_SEGUNDOS: int = 3600
+const BOOST_MULTIPLICADOR: float   = 2.0
+var boost_segundos_restantes: int  = 0
+
+# ─────────────────────────────────────────
 #  LOGROS (Bloque 4) — contadores y tablas
 # ─────────────────────────────────────────
 # Contador de fichajes de por vida. No existía antes: fichar_jugador() y
@@ -1026,6 +1038,7 @@ signal mercado_premium_actualizado
 signal plantilla_actualizada
 signal hito_edificio_alcanzado(edificio: String, nivel: int, tokens: int)
 signal video_visto(fichas_ganadas: float)
+signal boost_actualizado
 signal idioma_cambiado(nuevo_idioma: String)
 
 signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String)
@@ -1039,7 +1052,6 @@ signal prestigio_realizado(nuevo_nivel_prestigio: int)
 
 # Señales del sistema de Club / Logros
 signal club_nombre_actualizado(nuevo_nombre: String)
-signal club_escudo_actualizado(nuevo_indice: int)
 signal estadio_nombre_actualizado(nuevo_nombre: String)
 signal estadio_bandera_actualizada(nuevo_indice: int)
 signal estadio_cesped_actualizado(nuevo_indice: int)
@@ -1049,6 +1061,50 @@ signal racha_login_actualizada(racha_actual: int, racha_maxima: int)
 signal logro_disponible(categoria: String, indice: int, cantidad: int)
 # Se dispara cuando el jugador PULSA "Reclamar" y se le paga el premio.
 signal logro_alcanzado(categoria: String, cantidad: int, fichas_ganadas: float, tokens_ganados: int)
+
+# ─────────────────────────────────────────
+#  REGISTRO DE BALANCE (temporal, solo pruebas)
+# ─────────────────────────────────────────
+# Pon REGISTRO_ACTIVO en false para apagarlo sin borrar el código.
+const REGISTRO_ACTIVO: bool = true
+const RUTA_REGISTRO: String = "user://registro_balance.csv"
+ 
+# Añade UNA línea al CSV con una foto del estado del juego en este momento.
+#  - "evento": qué ha pasado (inicio_sesion, fin_temporada, estadio:<edificio>:<nivel>, prestigio)
+#  - "posicion"/"resultado": solo se rellenan en fin_temporada
+func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "") -> void:
+	if not REGISTRO_ACTIVO:
+		return
+ 
+	var existe: bool = FileAccess.file_exists(RUTA_REGISTRO)
+	# READ_WRITE no borra el contenido; WRITE crea el archivo nuevo.
+	var archivo = FileAccess.open(RUTA_REGISTRO, FileAccess.READ_WRITE if existe else FileAccess.WRITE)
+	if archivo == null:
+		return
+ 
+	if existe:
+		archivo.seek_end()
+	else:
+		archivo.store_line("fecha_hora,unix,evento,temporada,division,jornada,posicion,resultado,fps,suma_niveles_estadio,fichas,tokens,overall_total,prestigio")
+ 
+	var linea: String = "%s,%d,%s,%d,%d,%d,%d,%s,%.2f,%d,%.0f,%d,%d,%d" % [
+		Time.get_datetime_string_from_system(),
+		int(Time.get_unix_time_from_system()),
+		evento,
+		temporada,
+		nivel_division,
+		jornada_actual,
+		posicion,
+		resultado,
+		fichas_por_segundo,
+		_suma_niveles_estadio(),
+		fichas,
+		tokens,
+		overall_total(),
+		nivel_prestigio,
+	]
+	archivo.store_line(linea)
+	archivo.close()
 
 # ─────────────────────────────────────────
 #  ARRANQUE
@@ -1066,6 +1122,11 @@ func _ready() -> void:
 	_verificar_rotacion_mercado_premium()
 	_verificar_reset_diario_videos()
 	registrar_login_diario()
+	# Registro de balance (temporal): cada mejora de Estadio y cada Prestigio
+	# dejan una línea; y una más cada vez que se abre el juego.
+	estadio_mejorado.connect(func(edificio, nivel): _registrar_balance("estadio:%s:%d" % [edificio, nivel]))
+	prestigio_realizado.connect(func(_n): _registrar_balance("prestigio"))
+	_registrar_balance("inicio_sesion")
 
 
 func _notification(what: int) -> void:
@@ -1123,7 +1184,13 @@ func _iniciar_idle_timer() -> void:
 
 
 func _on_idle_tick() -> void:
-	añadir_fichas(fichas_por_segundo)
+	var multiplicador: float = 1.0
+	if boost_segundos_restantes > 0:
+		multiplicador = BOOST_MULTIPLICADOR
+		boost_segundos_restantes -= 1
+		if boost_segundos_restantes == 0:
+			emit_signal("boost_actualizado")
+	añadir_fichas(fichas_por_segundo * multiplicador)
 
 
 # ─────────────────────────────────────────
@@ -1143,11 +1210,10 @@ func gastar_fichas(cantidad: float) -> bool:
 
 
 # ─────────────────────────────────────────
-#  CLUB — IDENTIDAD (nombre y escudo)
+#  CLUB — IDENTIDAD (nombre)
 # ─────────────────────────────────────────
 # El primer cambio de nombre es gratis (nombre_cambiado_gratis empieza en
-# false). A partir del segundo, cuesta 1 token. Nombre y escudo llevan
-# cada uno su propio "cambio gratis" independiente.
+# false). A partir del segundo, cuesta 1 token.
 func cambiar_nombre_club(nuevo_nombre: String) -> bool:
 	nuevo_nombre = nuevo_nombre.strip_edges()
 	if nuevo_nombre == "":
@@ -1176,39 +1242,6 @@ func nombre_club_mostrado() -> String:
 	if nombre_cambiado_gratis:
 		return club_nombre
 	return tr("CLUB_NOMBRE_POR_DEFECTO")
-
-
-func cambiar_escudo_club(indice: int) -> bool:
-	if indice < 0 or indice >= NUM_ESCUDOS_DISPONIBLES:
-		return false
-
-	if not escudo_cambiado_gratis:
-		escudo_cambiado_gratis = true
-	else:
-		if tokens < COSTE_TOKEN_CAMBIO_ESCUDO:
-			return false
-		tokens -= COSTE_TOKEN_CAMBIO_ESCUDO
-		emit_signal("tokens_actualizados", tokens)
-
-	club_escudo_indice = indice
-	emit_signal("club_escudo_actualizado", club_escudo_indice)
-	guardar()
-	return true
-
-
-# Devuelve la ruta del escudo actualmente elegido, o "" si el jugador
-# todavía no ha elegido ninguno.
-func ruta_escudo_actual() -> String:
-	if club_escudo_indice < 0:
-		return ""
-	return ruta_escudo(club_escudo_indice)
-
-
-# Devuelve la ruta de un escudo concreto por índice (0 a 19), sin mirar
-# si es el elegido o no. Lo usa el selector para pintar la galería.
-func ruta_escudo(indice: int) -> String:
-	return "res://assets/images/escudos/escudo_%02d.png" % (indice + 1)
-
 
 # ─────────────────────────────────────────
 #  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
@@ -1855,6 +1888,10 @@ func _calcular_fin_temporada() -> void:
 		añadir_fichas(fichas_bonus)
 
 	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
+	# Registro de balance (temporal). OJO: la columna "division" de esta fila
+	# ya es la división NUEVA (tras ascender o descender); la jugada va en
+	# "resultado" como "<resultado>/div<n>".
+	_registrar_balance("fin_temporada", posicion, "%s/div%d" % [resultado_temporada, nivel_jugado])
 
 func nueva_temporada() -> void:
 	jornada_actual     = 0
@@ -2308,6 +2345,21 @@ func ver_video_recompensado() -> Dictionary:
 	return {"exito": true, "fichas_ganadas": fichas_ganadas}
 
 
+func boost_activo() -> bool:
+	return boost_segundos_restantes > 0
+
+
+func comprar_boost() -> bool:
+	if boost_activo() or tokens < BOOST_COSTE_TOKENS:
+		return false
+	tokens -= BOOST_COSTE_TOKENS
+	boost_segundos_restantes = BOOST_DURACION_SEGUNDOS
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("boost_actualizado")
+	guardar()
+	return true
+
+
 # ─────────────────────────────────────────
 #  LOGROS (Bloque 4) — lógica genérica
 # ─────────────────────────────────────────
@@ -2649,11 +2701,10 @@ func guardar() -> void:
 		"ultimo_video_timestamp":   ultimo_video_timestamp,
 		"videos_vistos_hoy":        videos_vistos_hoy,
 		"fecha_ultimo_video_dia":   fecha_ultimo_video_dia,
+		"boost_segundos_restantes": boost_segundos_restantes,
 		# Bloque 4 — Club
 		"club_nombre":               club_nombre,
-		"club_escudo_indice":        club_escudo_indice,
 		"nombre_cambiado_gratis":    nombre_cambiado_gratis,
-		"escudo_cambiado_gratis":    escudo_cambiado_gratis,
 		# Bloque 4.5 — Personalización de Estadio
 		"estadio_nombre":                   estadio_nombre,
 		"estadio_bandera_indice":           estadio_bandera_indice,
@@ -2782,6 +2833,7 @@ func cargar() -> void:
 	ultimo_video_timestamp          = datos.get("ultimo_video_timestamp", 0.0)
 	videos_vistos_hoy               = datos.get("videos_vistos_hoy", 0)
 	fecha_ultimo_video_dia          = datos.get("fecha_ultimo_video_dia", "")
+	boost_segundos_restantes        = int(datos.get("boost_segundos_restantes", 0))
 
 	# Bloque 4 — Club (con valores por defecto para saves antiguos que no
 	# tienen todavía estos campos). Ojo: si tu save anterior ya tenía un
@@ -2789,7 +2841,6 @@ func cargar() -> void:
 	# solo), aquí se sigue leyendo como reclamado = ya pagado, así que no
 	# se vuelve a cobrar dos veces.
 	club_nombre                = datos.get("club_nombre", "Tu Club")
-	club_escudo_indice         = datos.get("club_escudo_indice", -1)
 	estadio_nombre                  = datos.get("estadio_nombre", "Estadio Municipal")
 	estadio_bandera_indice          = datos.get("estadio_bandera_indice", -1)
 	estadio_cesped_indice           = datos.get("estadio_cesped_indice", 0)
@@ -2797,7 +2848,6 @@ func cargar() -> void:
 	estadio_bandera_cambiada_gratis = datos.get("estadio_bandera_cambiada_gratis", false)
 	estadio_cesped_cambiado_gratis  = datos.get("estadio_cesped_cambiado_gratis", false)
 	nombre_cambiado_gratis     = datos.get("nombre_cambiado_gratis", false)
-	escudo_cambiado_gratis     = datos.get("escudo_cambiado_gratis", false)
 	jugadores_fichados_total   = datos.get("jugadores_fichados_total", 0)
 	fecha_ultimo_login         = datos.get("fecha_ultimo_login", "")
 	racha_login_actual         = datos.get("racha_login_actual", 0)
@@ -2902,13 +2952,22 @@ func cargar() -> void:
 	var tiempo_cierre: float = datos.get("tiempo_cierre", 0.0)
 	if tiempo_cierre > 0:
 		var ahora: float          = Time.get_unix_time_from_system()
+		var segundos_reales: int  = maxi(0, int(ahora - tiempo_cierre))
 		var segundos_offline: int = int(ahora - tiempo_cierre)
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
 		if segundos_offline > 60:
 			recalcular_produccion()
 			var fichas_offline: float = fichas_por_segundo * segundos_offline
+			# Boost ×2 en tiempo real: extra solo durante los segundos de boost
+			# que quedaban al cerrar, siempre dentro del tope offline.
+			if boost_segundos_restantes > 0:
+				var segundos_con_boost: int = mini(boost_segundos_restantes, segundos_offline)
+				fichas_offline += fichas_por_segundo * segundos_con_boost * (BOOST_MULTIPLICADOR - 1.0)
 			añadir_fichas(fichas_offline)
 			offline_fichas_pendientes   = fichas_offline
 			offline_segundos_pendientes = segundos_offline
 			emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
+		# El boost gasta el tiempo real que el juego estuvo cerrado (haya o no
+		# ganancias offline que mostrar).
+		boost_segundos_restantes = maxi(0, boost_segundos_restantes - segundos_reales)

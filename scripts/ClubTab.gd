@@ -15,16 +15,17 @@ const MARGEN_LATERAL: int = 18
 const MARGEN_VERTICAL: int = 12
 
 # Referencias a nodos que necesitamos actualizar después de construir la UI
-var escudo_display: TextureRect
 var nombre_label: Label
 var btn_cambiar_nombre: Button
-var btn_cambiar_escudo: Button
 
 var racha_login_label: Label
 
 var video_progreso_label: Label
 var btn_ver_video: Button
 var timer_video: Timer
+var boost_info_label: Label
+var btn_boost: Button
+var timer_boost: Timer
 
 var banner_reclamar: Label
 var logros_container: VBoxContainer
@@ -42,9 +43,10 @@ func _ready() -> void:
 	# _construir_ui() se vuelve a llamar en cada cambio de idioma y las
 	# conexiones se duplicarían.
 	GameManager.club_nombre_actualizado.connect(_on_club_nombre_actualizado)
-	GameManager.club_escudo_actualizado.connect(_on_club_escudo_actualizado)
 	GameManager.racha_login_actualizada.connect(_on_racha_login_actualizada)
 	GameManager.video_visto.connect(_on_video_visto)
+	GameManager.boost_actualizado.connect(_actualizar_estado_boost)
+	GameManager.tokens_actualizados.connect(func(_t): _actualizar_estado_boost())
 	GameManager.logro_disponible.connect(_on_logro_disponible)
 	GameManager.logro_alcanzado.connect(_on_logro_alcanzado)
 	GameManager.estadio_mejorado.connect(_on_cambio_generico)
@@ -98,6 +100,7 @@ func _construir_ui() -> void:
 	_construir_racha_login(vbox)
 	_construir_separador(vbox)
 	_construir_seccion_video(vbox)
+	_construir_seccion_boost(vbox)
 	_construir_separador(vbox)
 	_construir_legado_club(vbox)
 	_construir_separador(vbox)
@@ -123,19 +126,13 @@ func _construir_separador(parent: VBoxContainer) -> void:
 
 
 # ─────────────────────────────────────────
-#  CABECERA: escudo + nombre + botones
+#  CABECERA: nombre + botones
 # ─────────────────────────────────────────
 func _construir_cabecera(parent: VBoxContainer) -> void:
 	var contenedor := VBoxContainer.new()
 	contenedor.alignment = BoxContainer.ALIGNMENT_CENTER
 	contenedor.add_theme_constant_override("separation", 8)
 	parent.add_child(contenedor)
-
-	escudo_display = TextureRect.new()
-	escudo_display.custom_minimum_size = Vector2(128, 128)
-	escudo_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	escudo_display.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	contenedor.add_child(escudo_display)
 
 	# nombre_club_mostrado() devuelve el nombre que puso el jugador, o el
 	# "Tu Club" traducido si todavía no lo ha cambiado nunca.
@@ -152,20 +149,7 @@ func _construir_cabecera(parent: VBoxContainer) -> void:
 	btn_cambiar_nombre.pressed.connect(_abrir_dialogo_nombre)
 	fila_botones.add_child(btn_cambiar_nombre)
 
-	btn_cambiar_escudo = Button.new()
-	btn_cambiar_escudo.pressed.connect(_abrir_selector_escudo)
-	fila_botones.add_child(btn_cambiar_escudo)
-
-	_actualizar_escudo_display()
 	_actualizar_textos_botones()
-
-
-func _actualizar_escudo_display() -> void:
-	var ruta: String = GameManager.ruta_escudo_actual()
-	if ruta != "" and ResourceLoader.exists(ruta):
-		escudo_display.texture = load(ruta)
-	else:
-		escudo_display.texture = null
 
 
 func _actualizar_textos_botones() -> void:
@@ -174,12 +158,6 @@ func _actualizar_textos_botones() -> void:
 		_marcar_boton_con_token(btn_cambiar_nombre)
 	else:
 		btn_cambiar_nombre.text = tr("CLUB_BOTON_CAMBIAR_NOMBRE_GRATIS")
-
-	if GameManager.escudo_cambiado_gratis:
-		btn_cambiar_escudo.text = tr("CLUB_BOTON_CAMBIAR_ESCUDO_PAGO").format({"n": GameManager.COSTE_TOKEN_CAMBIO_ESCUDO})
-		_marcar_boton_con_token(btn_cambiar_escudo)
-	else:
-		btn_cambiar_escudo.text = tr("CLUB_BOTON_ELEGIR_ESCUDO_GRATIS")
 
 
 # Los Button no admiten texturas incrustadas en medio del texto, así que
@@ -212,49 +190,8 @@ func _abrir_dialogo_nombre() -> void:
 	line_edit.grab_focus()
 
 
-func _abrir_selector_escudo() -> void:
-	var popup := PopupPanel.new()
-
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(320, 400)
-	popup.add_child(scroll)
-
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(grid)
-
-	for i in GameManager.NUM_ESCUDOS_DISPONIBLES:
-		var ruta: String = GameManager.ruta_escudo(i)
-		var boton := Button.new()
-		boton.custom_minimum_size = Vector2(64, 64)
-
-		if ResourceLoader.exists(ruta):
-			boton.icon = load(ruta)
-			boton.expand_icon = true
-		else:
-			# Todavía no has generado esta imagen: mostramos el número
-			# como referencia en vez de romper la pantalla.
-			boton.text = str(i + 1)
-
-		boton.pressed.connect(func():
-			GameManager.cambiar_escudo_club(i)
-			popup.hide()
-			popup.queue_free()
-		)
-		grid.add_child(boton)
-
-	add_child(popup)
-	popup.popup_centered()
-
-
 func _on_club_nombre_actualizado(_nuevo_nombre: String) -> void:
 	nombre_label.text = GameManager.nombre_club_mostrado()
-	_actualizar_textos_botones()
-
-func _on_club_escudo_actualizado(_nuevo_indice: int) -> void:
-	_actualizar_escudo_display()
 	_actualizar_textos_botones()
 
 
@@ -348,6 +285,48 @@ func _on_pulsar_ver_video() -> void:
 func _on_video_visto(_fichas_ganadas: float) -> void:
 	_actualizar_video_progreso_label()
 	_actualizar_estado_video()
+
+
+# ─────────────────────────────────────────
+#  BOOST ×2 DE PRODUCCIÓN (Fase 5)
+# ─────────────────────────────────────────
+func _construir_seccion_boost(parent: VBoxContainer) -> void:
+	boost_info_label = _crear_label(tr("CLUB_BOOST_INFO"), 14, COLOR_BLANCO, false)
+	boost_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boost_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(boost_info_label)
+
+	btn_boost = Button.new()
+	btn_boost.custom_minimum_size = Vector2(0, 44)
+	btn_boost.pressed.connect(_on_pulsar_boost)
+	parent.add_child(btn_boost)
+
+	timer_boost = Timer.new()
+	timer_boost.wait_time = 1.0
+	timer_boost.autostart = true
+	timer_boost.timeout.connect(_actualizar_estado_boost)
+	add_child(timer_boost)
+
+	_actualizar_estado_boost()
+
+
+func _actualizar_estado_boost() -> void:
+	if not is_instance_valid(btn_boost):
+		return
+	if GameManager.boost_activo():
+		var s: int = GameManager.boost_segundos_restantes
+		btn_boost.disabled = true
+		btn_boost.icon = null
+		btn_boost.text = tr("CLUB_BOOST_ACTIVO").format({"tiempo": "%02d:%02d" % [s / 60, s % 60]})
+	else:
+		btn_boost.text = tr("CLUB_BOOST_BOTON").format({"n": GameManager.BOOST_COSTE_TOKENS})
+		btn_boost.disabled = GameManager.tokens < GameManager.BOOST_COSTE_TOKENS
+		_marcar_boton_con_token(btn_boost)
+
+
+func _on_pulsar_boost() -> void:
+	GameManager.comprar_boost()
+	_actualizar_estado_boost()
 
 
 # ─────────────────────────────────────────
