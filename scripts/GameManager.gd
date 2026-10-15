@@ -367,6 +367,11 @@ const NOMBRES_JUGADORES: Array = [
 var mercado_premium: Array               = []
 const JUGADORES_EN_MERCADO_PREMIUM: int  = 2
 
+# Hueco extra (Fase 5): compra única con tokens que sube el Premium de 2 a 3
+# jugadores por rotación. Sobrevive al Prestigio: prestigiar() no la toca.
+const COSTE_TOKEN_HUECO_PREMIUM: int  = 3
+var hueco_extra_premium_comprado: bool = false
+
 # Rareza del Mercado Premium (Bloque 4.75). Cada rareza da un bono de
 # overall FIJO que se suma al overall ya sorteado del jugador, ANTES de
 # calcular el precio — así el precio ya sale más caro solo por ser más
@@ -2088,37 +2093,60 @@ func _verificar_rotacion_mercado_premium() -> void:
 
 func generar_mercado_premium() -> void:
 	mercado_premium.clear()
-	for i in JUGADORES_EN_MERCADO_PREMIUM:
-		var diferencia_objetivo: int = randi_range(10, 20)
-		var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, OVERALL_MAXIMO_FUTURO)
-		var diferencia: int          = overall_jugador - overall_equipo
-
-		if diferencia < 1:
-			diferencia       = 1
-			overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_equipo + diferencia)
-
-		# Rareza: se sortea y su bono se suma al overall ANTES de calcular
-		# nada más (mejora y precio ya salen calculados sobre el overall
-		# final, más alto si ha tocado Destacado/Estrella).
-		var indice_rareza: int    = _sortear_rareza()
-		var config_rareza: Dictionary = CONFIG_RAREZA[indice_rareza]
-		overall_jugador += config_rareza["bono_overall"]
-		overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_jugador)
-
-		var mejora: int         = max(2, int(diferencia / 3.0)) + config_rareza["bono_overall"]
-		var precio_tokens: int  = _calcular_tokens_premium(overall_equipo)
-		var precio_fichas: int  = _calcular_precio_fichas_premium(overall_jugador, mejora)
-
-		mercado_premium.append({
-			"nombre":        _nombre_aleatorio(),
-			"overall":       overall_jugador,
-			"mejora":        mejora,
-			"precio_tokens": precio_tokens,
-			"precio_fichas": precio_fichas,
-			"rareza":        config_rareza["nombre"],
-		})
+	for i in jugadores_en_mercado_premium():
+		mercado_premium.append(_crear_jugador_premium())
 	tiempo_ultima_rotacion_premium = Time.get_unix_time_from_system()
 	emit_signal("mercado_premium_actualizado")
+
+# Cuántos jugadores genera cada rotación del Premium: 2 de base y 1 más si se
+# ha comprado el hueco extra.
+func jugadores_en_mercado_premium() -> int:
+	return JUGADORES_EN_MERCADO_PREMIUM + (1 if hueco_extra_premium_comprado else 0)
+
+# Compra única. El jugador nuevo aparece al instante, SIN reiniciar el reloj de
+# rotación ni quitar a los que ya hubiera en el Mercado Premium.
+func comprar_hueco_extra_premium() -> bool:
+	if hueco_extra_premium_comprado or tokens < COSTE_TOKEN_HUECO_PREMIUM:
+		return false
+	tokens -= COSTE_TOKEN_HUECO_PREMIUM
+	hueco_extra_premium_comprado = true
+	mercado_premium.append(_crear_jugador_premium())
+	emit_signal("tokens_actualizados", tokens)
+	emit_signal("mercado_premium_actualizado")
+	guardar()
+	return true
+
+# Crea UN jugador premium (lo que antes hacía el cuerpo del bucle de
+# generar_mercado_premium()). No toca la lista ni el reloj de rotación.
+func _crear_jugador_premium() -> Dictionary:
+	var diferencia_objetivo: int = randi_range(10, 20)
+	var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, OVERALL_MAXIMO_FUTURO)
+	var diferencia: int          = overall_jugador - overall_equipo
+
+	if diferencia < 1:
+		diferencia       = 1
+		overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_equipo + diferencia)
+
+	# Rareza: se sortea y su bono se suma al overall ANTES de calcular
+	# nada más (mejora y precio ya salen calculados sobre el overall
+	# final, más alto si ha tocado Destacado/Estrella).
+	var indice_rareza: int    = _sortear_rareza()
+	var config_rareza: Dictionary = CONFIG_RAREZA[indice_rareza]
+	overall_jugador += config_rareza["bono_overall"]
+	overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_jugador)
+
+	var mejora: int         = max(2, int(diferencia / 3.0)) + config_rareza["bono_overall"]
+	var precio_tokens: int  = _calcular_tokens_premium(overall_equipo)
+	var precio_fichas: int  = _calcular_precio_fichas_premium(overall_jugador, mejora)
+
+	return {
+		"nombre":        _nombre_aleatorio(),
+		"overall":       overall_jugador,
+		"mejora":        mejora,
+		"precio_tokens": precio_tokens,
+		"precio_fichas": precio_fichas,
+		"rareza":        config_rareza["nombre"],
+	}
 
 func fichar_jugador_premium(indice: int) -> bool:
 	if indice >= mercado_premium.size():
@@ -2689,6 +2717,7 @@ func guardar() -> void:
 		"mercado_premium": mercado_premium,
 		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
 		"tiempo_ultima_rotacion_premium": tiempo_ultima_rotacion_premium,
+		"hueco_extra_premium_comprado": hueco_extra_premium_comprado,
 		"tiempo_cierre": Time.get_unix_time_from_system(),
 		"racha_actual":             racha_actual,
 		"racha_maxima":             racha_maxima,
@@ -2822,6 +2851,7 @@ func cargar() -> void:
 	mercado_premium                 = datos.get("mercado_premium", [])
 	tiempo_ultima_rotacion          = datos.get("tiempo_ultima_rotacion", 0.0)
 	tiempo_ultima_rotacion_premium  = datos.get("tiempo_ultima_rotacion_premium", 0.0)
+	hueco_extra_premium_comprado    = bool(datos.get("hueco_extra_premium_comprado", false))
 	racha_actual                    = datos.get("racha_actual", 0)
 	racha_maxima                    = datos.get("racha_maxima", 0)
 	ascensos_totales                = datos.get("ascensos_totales", 0)

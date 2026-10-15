@@ -74,6 +74,8 @@ func _numeros_manual() -> Dictionary:
 		"coste_palco": GameManager.COSTE_TOKEN_PALCO_VIP,
 		"coste_academia": GameManager.COSTE_TOKEN_ACADEMIA,
 		"coste_entrenador": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR,
+		"coste_boost": GameManager.BOOST_COSTE_TOKENS,
+		"coste_hueco": GameManager.COSTE_TOKEN_HUECO_PREMIUM,
 		# El precio premium no tiene constantes propias: se deduce de los
 		# umbrales de _calcular_tokens_premium() (overall bajo / muy alto).
 		"premium_min": GameManager._calcular_tokens_premium(0),

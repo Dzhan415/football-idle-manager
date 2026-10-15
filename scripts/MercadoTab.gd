@@ -28,8 +28,10 @@ var boton_rotar_normal: Button
 var costo_rotar_normal_lbl: Label
 var boton_rotar_premium: Button
 var costo_rotar_premium_lbl: Label
+var fila_hueco_premium: Control
+var boton_hueco_premium: Button
 var dialogo_confirmar: ConfirmationDialog
-var mercado_a_rotar: String = ""  # "normal" | "premium"
+var mercado_a_rotar: String = ""  # "normal" | "premium" | "hueco"
 
 func _ready() -> void:
 	# El texto de overall_label es ahora más largo que antes (apunta a
@@ -87,6 +89,7 @@ func _aplicar_textos_estaticos() -> void:
 	premium_titulo.text        = tr("MERCADO_PREMIUM_TITULO")
 	boton_rotar_normal.text    = tr("MERCADO_BOTON_ROTAR")
 	boton_rotar_premium.text   = tr("MERCADO_BOTON_ROTAR")
+	boton_hueco_premium.text   = tr("MERCADO_HUECO_BOTON")
 	_actualizar_ui()
 
 func _on_overall_actualizado(_nuevo: int) -> void:
@@ -175,6 +178,19 @@ func _construir_ui_rotacion_forzada() -> void:
 	vbox.add_child(fila_premium["fila"])
 	vbox.move_child(fila_premium["fila"], rotacion_premium_label.get_index() + 1)
 
+	# ── Fila "Hueco extra" del Premium (justo debajo de la fila de rotar) ──
+	# Compra única: se oculta sola cuando ya está comprado (ver
+	# _actualizar_botones_rotacion_forzada). El texto lo pone
+	# _aplicar_textos_estaticos().
+	var fila_hueco := _crear_fila_rotacion()
+	fila_hueco_premium  = fila_hueco["fila"]
+	boton_hueco_premium = fila_hueco["boton"]
+	boton_hueco_premium.custom_minimum_size = Vector2(150, 36)
+	fila_hueco["costo_lbl"].text = str(GameManager.COSTE_TOKEN_HUECO_PREMIUM)
+	boton_hueco_premium.pressed.connect(_on_boton_hueco_premium_pressed)
+	vbox.add_child(fila_hueco_premium)
+	vbox.move_child(fila_hueco_premium, fila_premium["fila"].get_index() + 1)
+
 	# ── Popup de confirmación compartido por los dos botones ────────────────
 	dialogo_confirmar = ConfirmationDialog.new()
 	dialogo_confirmar.confirmed.connect(_on_confirmar_rotacion)
@@ -221,11 +237,21 @@ func _on_boton_rotar_premium_pressed() -> void:
 	]
 	dialogo_confirmar.popup_centered()
 
+func _on_boton_hueco_premium_pressed() -> void:
+	mercado_a_rotar = "hueco"
+	dialogo_confirmar.dialog_text = "%s\n%s" % [
+		tr("MERCADO_HUECO_PREGUNTA"),
+		tr("MERCADO_ROTAR_COSTE").format({"n": GameManager.COSTE_TOKEN_HUECO_PREMIUM})
+	]
+	dialogo_confirmar.popup_centered()
+
 func _on_confirmar_rotacion() -> void:
 	if mercado_a_rotar == "normal":
 		GameManager.forzar_rotacion_mercado()
 	elif mercado_a_rotar == "premium":
 		GameManager.forzar_rotacion_mercado_premium()
+	elif mercado_a_rotar == "hueco":
+		GameManager.comprar_hueco_extra_premium()
 	mercado_a_rotar = ""
 
 # El coste baja con el tiempo aunque no cambien los tokens, así que
@@ -239,6 +265,11 @@ func _actualizar_botones_rotacion_forzada() -> void:
 
 	boton_rotar_normal.disabled  = GameManager.tokens < coste_normal
 	boton_rotar_premium.disabled = GameManager.tokens < coste_premium
+
+	# Hueco extra: compra única, así que desaparece cuando ya está comprado.
+	if is_instance_valid(fila_hueco_premium):
+		fila_hueco_premium.visible    = not GameManager.hueco_extra_premium_comprado
+		boton_hueco_premium.disabled  = GameManager.tokens < GameManager.COSTE_TOKEN_HUECO_PREMIUM
 
 # "05h 32m 10s": h, m y s valen igual en los tres idiomas, así que el
 # formato del tiempo no se traduce. Lo que sí se traduce es la frase que
