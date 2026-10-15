@@ -14,6 +14,9 @@ const FUENTE_TITULO := preload("res://assets/fonts/Oswald-Bold.ttf")
 const MARGEN_LATERAL: int = 18
 const MARGEN_VERTICAL: int = 12
 
+# Constante para ajustar el tamaño del token
+const TAMANO_ICONO_TOKEN_BOOST: Vector2 = Vector2(24, 24)
+
 # Referencias a nodos que necesitamos actualizar después de construir la UI
 var nombre_label: Label
 var btn_cambiar_nombre: Button
@@ -25,6 +28,7 @@ var btn_ver_video: Button
 var timer_video: Timer
 var boost_info_label: Label
 var btn_boost: Button
+var costo_boost_box: HBoxContainer
 var timer_boost: Timer
 
 var banner_reclamar: Label
@@ -296,10 +300,33 @@ func _construir_seccion_boost(parent: VBoxContainer) -> void:
 	boost_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(boost_info_label)
 
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	parent.add_child(fila)
+
+	# Coste: [número][icono del token]. Para invertir el orden, mueve el
+	# icono por encima del label.
+	costo_boost_box = HBoxContainer.new()
+	costo_boost_box.add_theme_constant_override("separation", 4)
+	costo_boost_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fila.add_child(costo_boost_box)
+
+	var costo_lbl := _crear_label(str(GameManager.BOOST_COSTE_TOKENS), 16, COLOR_BLANCO, false)
+	costo_boost_box.add_child(costo_lbl)
+
+	var icono := TextureRect.new()
+	icono.texture = load("res://assets/images/coin_gold.png")
+	icono.custom_minimum_size = TAMANO_ICONO_TOKEN_BOOST
+	icono.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icono.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icono.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	costo_boost_box.add_child(icono)
+
 	btn_boost = Button.new()
 	btn_boost.custom_minimum_size = Vector2(0, 44)
+	btn_boost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_boost.pressed.connect(_on_pulsar_boost)
-	parent.add_child(btn_boost)
+	fila.add_child(btn_boost)
 
 	timer_boost = Timer.new()
 	timer_boost.wait_time = 1.0
@@ -315,13 +342,13 @@ func _actualizar_estado_boost() -> void:
 		return
 	if GameManager.boost_activo():
 		var s: int = GameManager.boost_segundos_restantes
+		costo_boost_box.visible = false
 		btn_boost.disabled = true
-		btn_boost.icon = null
 		btn_boost.text = tr("CLUB_BOOST_ACTIVO").format({"tiempo": "%02d:%02d" % [s / 60, s % 60]})
 	else:
-		btn_boost.text = tr("CLUB_BOOST_BOTON").format({"n": GameManager.BOOST_COSTE_TOKENS})
+		costo_boost_box.visible = true
+		btn_boost.text = tr("CLUB_BOOST_BOTON")
 		btn_boost.disabled = GameManager.tokens < GameManager.BOOST_COSTE_TOKENS
-		_marcar_boton_con_token(btn_boost)
 
 
 func _on_pulsar_boost() -> void:
