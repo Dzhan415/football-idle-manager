@@ -40,7 +40,7 @@ Sin Pay to Win. El dinero real **acelera o personaliza**, nunca bloquea contenid
 
 | Capa | Descripción | Fase |
 |---|---|---|
-| 💰 Compra directa | Tokens con dinero real. Lotes de cosméticos (camisetas, escudos) | Fase 3 |
+| 💰 Compra directa | Tokens con dinero real.  | Fase 3 |
 | 🎁 Gratis ganado | Tokens, Fichas y cosméticos por login diario y eventos | Fase 3 |
 | 🎟️ Pase de temporada | Recompensas mensuales por nivel de pase | Fase 5 |
 
@@ -182,7 +182,6 @@ Eventos y logros                Pase de temporada (Fase 5)
 - ⚡ Acelerar timers de construcción del estadio
 - 🎯 Acceso a ofertas del ojeador
 - 🔄 Refrescar el mercado manualmente
-- 🎨 Cosméticos: equipaciones, escudo, nombre del estadio
 - 📦 Lotes especiales de jugadores
 
 ### Principio de escalado relativo
@@ -203,7 +202,7 @@ Los costes en Fichas suben proporcionalmente a los ingresos generados, mantenien
 Al iniciar el juego por primera vez, el jugador pasa por un tutorial guiado:
 
 ```
-Paso 1 → Bienvenida: elige el nombre del club y su escudo
+Paso 1 → Bienvenida: elige el nombre del club 
 Paso 2 → Fichajes: contrata tu primer jugador desde el mercado
 Paso 3 → Estadio: realiza tu primera mejora de gradas
 Paso 4 → Partido: juega (simula) tu primer partido
