@@ -14,8 +14,8 @@ const FUENTE_TITULO := preload("res://assets/fonts/Oswald-Bold.ttf")
 const MARGEN_LATERAL: int = 18
 const MARGEN_VERTICAL: int = 12
 
-# Constante para ajustar el tamaño del token
-const TAMANO_ICONO_TOKEN_BOOST: Vector2 = Vector2(24, 24)
+# Ancho máximo (px) del icono de token dentro de los botones.
+const TAMANO_ICONO_BOTON: int = 24
 
 # Referencias a nodos que necesitamos actualizar después de construir la UI
 var nombre_label: Label
@@ -24,11 +24,11 @@ var btn_cambiar_nombre: Button
 var racha_login_label: Label
 
 var video_progreso_label: Label
+var video_especial_label: Label
 var btn_ver_video: Button
 var timer_video: Timer
 var boost_info_label: Label
 var btn_boost: Button
-var costo_boost_box: HBoxContainer
 var timer_boost: Timer
 
 var banner_reclamar: Label
@@ -173,6 +173,9 @@ func _marcar_boton_con_token(boton: Button) -> void:
 	if ResourceLoader.exists(RUTA_TOKEN):
 		boton.icon = load(RUTA_TOKEN)
 		boton.expand_icon = false
+		# Limita el ancho del icono (el alto se ajusta solo al mantener la
+		# proporción). Sin esto sale a su tamaño original, demasiado grande.
+		boton.add_theme_constant_override("icon_max_width", TAMANO_ICONO_BOTON)
 
 
 func _abrir_dialogo_nombre() -> void:
@@ -231,6 +234,11 @@ func _construir_seccion_video(parent: VBoxContainer) -> void:
 	video_progreso_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(video_progreso_label)
 
+	video_especial_label = _crear_label("", 14, COLOR_DORADO, false)
+	video_especial_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	video_especial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(video_especial_label)
+
 	btn_ver_video = Button.new()
 	btn_ver_video.custom_minimum_size = Vector2(0, 44)
 	btn_ver_video.pressed.connect(_on_pulsar_ver_video)
@@ -257,6 +265,17 @@ func _actualizar_video_progreso_label() -> void:
 		"n":   GameManager.videos_vistos_hoy,
 		"max": GameManager.VIDEOS_MAXIMOS_DIA
 	})
+	# Progreso hacia el vídeo especial del ciclo.
+	# "mult" = cuántas veces más da el especial que un vídeo normal (45/15 = 3).
+	var mult: int = roundi(GameManager.VIDEO_ESPECIAL_RECOMPENSA_MINUTOS / GameManager.VIDEO_RECOMPENSA_MINUTOS)
+	if GameManager.es_siguiente_video_especial():
+		video_especial_label.text = tr("CLUB_VIDEO_ESPECIAL_PROXIMO").format({"mult": mult})
+	else:
+		video_especial_label.text = tr("CLUB_VIDEO_ESPECIAL_PROGRESO").format({
+			"n":    GameManager.videos_ciclo_especial,
+			"max":  GameManager.VIDEOS_POR_CICLO_ESPECIAL,
+			"mult": mult
+		})
 
 
 # Bloque "Lotes de fichas" — al llegar al tope diario, en vez de un
@@ -267,7 +286,8 @@ func _actualizar_video_progreso_label() -> void:
 func _actualizar_estado_video() -> void:
 	if GameManager.puede_ver_video():
 		btn_ver_video.disabled = false
-		btn_ver_video.text = tr("CLUB_BOTON_VER_VIDEO").format({"min": int(GameManager.VIDEO_RECOMPENSA_MINUTOS)})
+		var clave_boton: String = "CLUB_BOTON_VER_VIDEO_ESPECIAL" if GameManager.es_siguiente_video_especial() else "CLUB_BOTON_VER_VIDEO"
+		btn_ver_video.text = tr(clave_boton).format({"min": int(GameManager.minutos_proximo_video())})
 	else:
 		btn_ver_video.disabled = true
 		if GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
@@ -300,33 +320,10 @@ func _construir_seccion_boost(parent: VBoxContainer) -> void:
 	boost_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(boost_info_label)
 
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 8)
-	parent.add_child(fila)
-
-	# Coste: [número][icono del token]. Para invertir el orden, mueve el
-	# icono por encima del label.
-	costo_boost_box = HBoxContainer.new()
-	costo_boost_box.add_theme_constant_override("separation", 4)
-	costo_boost_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	fila.add_child(costo_boost_box)
-
-	var costo_lbl := _crear_label(str(GameManager.BOOST_COSTE_TOKENS), 16, COLOR_BLANCO, false)
-	costo_boost_box.add_child(costo_lbl)
-
-	var icono := TextureRect.new()
-	icono.texture = load("res://assets/images/coin_gold.png")
-	icono.custom_minimum_size = TAMANO_ICONO_TOKEN_BOOST
-	icono.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icono.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icono.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	costo_boost_box.add_child(icono)
-
 	btn_boost = Button.new()
 	btn_boost.custom_minimum_size = Vector2(0, 44)
-	btn_boost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_boost.pressed.connect(_on_pulsar_boost)
-	fila.add_child(btn_boost)
+	parent.add_child(btn_boost)
 
 	timer_boost = Timer.new()
 	timer_boost.wait_time = 1.0
@@ -342,13 +339,13 @@ func _actualizar_estado_boost() -> void:
 		return
 	if GameManager.boost_activo():
 		var s: int = GameManager.boost_segundos_restantes
-		costo_boost_box.visible = false
 		btn_boost.disabled = true
+		btn_boost.icon = null
 		btn_boost.text = tr("CLUB_BOOST_ACTIVO").format({"tiempo": "%02d:%02d" % [s / 60, s % 60]})
 	else:
-		costo_boost_box.visible = true
-		btn_boost.text = tr("CLUB_BOOST_BOTON")
+		btn_boost.text = tr("CLUB_BOOST_BOTON").format({"n": GameManager.BOOST_COSTE_TOKENS})
 		btn_boost.disabled = GameManager.tokens < GameManager.BOOST_COSTE_TOKENS
+		_marcar_boton_con_token(btn_boost)
 
 
 func _on_pulsar_boost() -> void:
@@ -673,4 +670,4 @@ func _crear_label(texto: String, tamano: int, color: Color, usar_titulo: bool) -
 	label.add_theme_color_override("font_color", color)
 	if usar_titulo:
 		label.add_theme_font_override("font", FUENTE_TITULO)
-	return label
+	return label	

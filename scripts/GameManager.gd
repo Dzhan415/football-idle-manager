@@ -161,9 +161,15 @@ const COSTE_TOKEN_PALCO_VIP: int  = 5
 const COSTE_TOKEN_ACADEMIA: int   = 10
 
 const NIVEL_MAXIMO_EDIFICIO: int        = 50
-const NIVEL_TRAMO_COSTE: int            = 20
+# Curva de costes en dos tramos (ver _coste_exponencial): ×1.8 por nivel hasta
+# NIVEL_TRAMO_COSTE y ×1.14 por nivel a partir de ahí. Ajustada tras simular
+# la fórmula real de producción (15 oct 2026): objetivo ~6 semanas para
+# completar el Estadio con 3 aperturas al día. Valores iniciales: recalibrar
+# con un registro CSV en guardado limpio.
+# OJO: el entrenamiento de jugadores (tope 10) no sale nunca del tramo 1.
+const NIVEL_TRAMO_COSTE: int            = 10
 const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
-const MULTIPLICADOR_COSTE_TRAMO2: float = 1.3
+const MULTIPLICADOR_COSTE_TRAMO2: float = 1.14
 
 const PALCO_VIP_TOKENS_BASE: int   = 2
 const PALCO_VIP_TOKENS_MULT: float = 1.6
@@ -812,6 +818,20 @@ var fecha_ultimo_video_dia: String = ""
 const VIDEO_COOLDOWN_SEGUNDOS: int = 5 * 60   # 5 minutos entre vídeo y vídeo
 const VIDEOS_MAXIMOS_DIA: int      = 25       # tope diario de seguridad (AdMob + economía)
 const VIDEO_RECOMPENSA_MINUTOS: float = 15.0  # cada vídeo da 15 min de producción actual
+
+# Vídeo ESPECIAL: dentro de cada ciclo de VIDEOS_POR_CICLO_ESPECIAL vídeos,
+# el último da más. Usa el mismo botón, el mismo cooldown y cuenta para el
+# tope diario. El contador NO se reinicia con el día ni con el Prestigio:
+# solo vuelve a 0 al ver el especial.
+const VIDEOS_POR_CICLO_ESPECIAL: int          = 5
+const VIDEO_ESPECIAL_RECOMPENSA_MINUTOS: float = 45.0
+var videos_ciclo_especial: int = 0   # vídeos vistos en el ciclo actual (0 a 4)
+
+# Doblar las ganancias offline (popup de bienvenida). Solo se ofrece si lo
+# ganado fuera equivale a, al menos, estos minutos de producción. No cuenta
+# para el tope diario ni para el cooldown: ya tiene su límite natural (una
+# vez por apertura, con el tope offline de 8 h).
+const OFFLINE_DOBLE_MINUTOS_MINIMOS: float = 15.0
 
 # ─────────────────────────────────────────
 #  BOOST ×2 DE PRODUCCIÓN (Fase 5)
@@ -2362,15 +2382,45 @@ func ver_video_recompensado() -> Dictionary:
 	if not puede_ver_video():
 		return {"exito": false}
 
-	var fichas_ganadas: float = fichas_por_segundo * VIDEO_RECOMPENSA_MINUTOS * 60.0
+	var es_especial: bool = es_siguiente_video_especial()
+	var minutos: float = VIDEO_ESPECIAL_RECOMPENSA_MINUTOS if es_especial else VIDEO_RECOMPENSA_MINUTOS
+	var fichas_ganadas: float = fichas_por_segundo * minutos * 60.0
 	añadir_fichas(fichas_ganadas)
 
 	ultimo_video_timestamp = Time.get_unix_time_from_system()
 	videos_vistos_hoy      += 1
+	videos_ciclo_especial  = (videos_ciclo_especial + 1) % VIDEOS_POR_CICLO_ESPECIAL
 
 	emit_signal("video_visto", fichas_ganadas)
 
-	return {"exito": true, "fichas_ganadas": fichas_ganadas}
+	return {"exito": true, "fichas_ganadas": fichas_ganadas, "especial": es_especial}
+
+
+# ¿El próximo vídeo que se vea es el especial del ciclo?
+func es_siguiente_video_especial() -> bool:
+	return videos_ciclo_especial >= VIDEOS_POR_CICLO_ESPECIAL - 1
+
+
+# Minutos de producción que dará el próximo vídeo (15 o 45).
+func minutos_proximo_video() -> float:
+	return VIDEO_ESPECIAL_RECOMPENSA_MINUTOS if es_siguiente_video_especial() else VIDEO_RECOMPENSA_MINUTOS
+
+
+# ── Doblar ganancias offline ──
+# Se llama desde el popup de bienvenida (main.gd). Las fichas offline ya se
+# ingresaron en cargar(); doblar = ingresar otra vez la misma cantidad.
+# En Fase 5 se conectará al callback "on_reward_earned" de AdMob; por ahora,
+# mientras no hay AdMob, simula que el anuncio se ha visto entero.
+func puede_doblar_offline(fichas_offline: float) -> bool:
+	return fichas_offline > 0.0 and fichas_offline >= fichas_por_segundo * OFFLINE_DOBLE_MINUTOS_MINIMOS * 60.0
+
+
+func doblar_ganancias_offline(fichas_offline: float) -> bool:
+	if not puede_doblar_offline(fichas_offline):
+		return false
+	añadir_fichas(fichas_offline)
+	guardar()
+	return true
 
 
 func boost_activo() -> bool:
@@ -2730,6 +2780,7 @@ func guardar() -> void:
 		"ultimo_video_timestamp":   ultimo_video_timestamp,
 		"videos_vistos_hoy":        videos_vistos_hoy,
 		"fecha_ultimo_video_dia":   fecha_ultimo_video_dia,
+		"videos_ciclo_especial":    videos_ciclo_especial,
 		"boost_segundos_restantes": boost_segundos_restantes,
 		# Bloque 4 — Club
 		"club_nombre":               club_nombre,
@@ -2863,6 +2914,7 @@ func cargar() -> void:
 	ultimo_video_timestamp          = datos.get("ultimo_video_timestamp", 0.0)
 	videos_vistos_hoy               = datos.get("videos_vistos_hoy", 0)
 	fecha_ultimo_video_dia          = datos.get("fecha_ultimo_video_dia", "")
+	videos_ciclo_especial           = clampi(int(datos.get("videos_ciclo_especial", 0)), 0, VIDEOS_POR_CICLO_ESPECIAL - 1)
 	boost_segundos_restantes        = int(datos.get("boost_segundos_restantes", 0))
 
 	# Bloque 4 — Club (con valores por defecto para saves antiguos que no

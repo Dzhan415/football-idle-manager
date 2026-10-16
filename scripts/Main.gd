@@ -449,9 +449,20 @@ func _mostrar_offline_earnings() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title       = tr("COMUN_OFFLINE_TITULO")
 	dialog.dialog_text = "\n".join([
-		tr("COMUN_OFFLINE_FUERA").format({"tiempo": tiempo_texto}),
-		tr("COMUN_OFFLINE_GANASTE").format({"fichas": _fmt(fichas)}),
-	])
+	tr("COMUN_OFFLINE_FUERA").format({"tiempo": tiempo_texto}),
+	tr("COMUN_OFFLINE_GANASTE").format({"fichas": _fmt(fichas)}),
+])
+	dialog.get_label().horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	
+	# Doblar las ganancias viendo un anuncio (simulado hasta integrar AdMob).
+	# Solo se ofrece si lo ganado supera un mínimo (ver GameManager).
+	if GameManager.puede_doblar_offline(fichas):
+		dialog.add_button(tr("COMUN_OFFLINE_DOBLAR"), true, "doblar")
+		dialog.custom_action.connect(func(accion: StringName) -> void:
+			if accion == &"doblar":
+				GameManager.doblar_ganancias_offline(fichas)
+				dialog.hide()
+		)
 	add_child(dialog)
 	dialog.popup_centered()
 	GameManager.offline_fichas_pendientes   = 0.0
