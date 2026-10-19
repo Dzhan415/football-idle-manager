@@ -131,8 +131,9 @@ func _actualizar_ui() -> void:
 	# muestra solo lo que de verdad usa su propia lógica de precios
 	# (overall_equipo) y apunta a Plantilla para el desglose completo.
 	overall_label.text = tr("MERCADO_OVERALL_RESUMEN").format({
-		"equipo": GameManager.overall_equipo,
-		"total":  GameManager.overall_total()
+		"equipo":     GameManager.overall_equipo,
+		"equipo_max": GameManager._tope_overall_equipo_actual(),
+		"total":      GameManager.overall_total()
 	})
 	_actualizar_aviso_tope()
 	_actualizar_cuenta_atras()
@@ -274,26 +275,20 @@ func _actualizar_botones_rotacion_forzada() -> void:
 # "05h 32m 10s": h, m y s valen igual en los tres idiomas, así que el
 # formato del tiempo no se traduce. Lo que sí se traduce es la frase que
 # lo rodea ("Nueva oferta en: {tiempo}").
-func _formatear_tiempo(segundos: int) -> String:
-	var horas: int   = segundos / 3600
-	var minutos: int = (segundos % 3600) / 60
-	var segs: int    = segundos % 60
-	return "%02dh %02dm %02ds" % [horas, minutos, segs]
-
 func _actualizar_cuenta_atras() -> void:
 	var segundos = GameManager.segundos_para_rotacion()
 	if segundos <= 0:
 		rotacion_label.text = tr("MERCADO_ROTACION_DISPONIBLE")
 		GameManager._verificar_rotacion_mercado()
 	else:
-		rotacion_label.text = tr("MERCADO_ROTACION_EN").format({"tiempo": _formatear_tiempo(segundos)})
+		rotacion_label.text = tr("MERCADO_ROTACION_EN").format({"tiempo": Utilidades.formatear_hms(segundos)})
 
 	var segundos_premium = GameManager.segundos_para_rotacion_premium()
 	if segundos_premium <= 0:
 		rotacion_premium_label.text = tr("MERCADO_PREMIUM_ROTACION_DISPONIBLE")
 		GameManager._verificar_rotacion_mercado_premium()
 	else:
-		rotacion_premium_label.text = tr("MERCADO_PREMIUM_ROTACION_EN").format({"tiempo": _formatear_tiempo(segundos_premium)})
+		rotacion_premium_label.text = tr("MERCADO_PREMIUM_ROTACION_EN").format({"tiempo": Utilidades.formatear_hms(segundos_premium)})
 
 	_actualizar_botones_rotacion_forzada()
 
@@ -434,7 +429,7 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	precio_container.add_child(fila_tokens)
 
 	var precio_fichas_lbl = Label.new()
-	precio_fichas_lbl.text = "💵 %s" % GameManager.formatear_numero(jugador["precio_fichas"])
+	precio_fichas_lbl.text = "💵 %s" % Utilidades.formatear_numero(jugador["precio_fichas"])
 	precio_fichas_lbl.add_theme_font_size_override("font_size", 13)
 	precio_fichas_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	precio_container.add_child(precio_fichas_lbl)

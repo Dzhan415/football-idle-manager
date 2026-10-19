@@ -1,0 +1,69 @@
+class_name Utilidades
+extends RefCounted
+
+# Funciones de formato compartidas por todo el juego. Son puras (reciben un
+# valor y devuelven un texto, sin estado) y estáticas, así que se llaman
+# desde cualquier archivo sin instanciar nada ni tocar los autoloads:
+#   Utilidades.formatear_compacto(1500.0)   ->  "1.5K"
+#
+# OJO: al ser estáticas no pueden usar tr() (es un método de instancia).
+# Si algún día hace falta traducir aquí dentro, usar
+# TranslationServer.translate("CLAVE").
+
+# ─────────────────────────────────────────
+#  NÚMEROS
+# ─────────────────────────────────────────
+
+# Formato con 2 decimales: 1.50K, 2.35M... hasta T. Se usa en botones y
+# tarjetas, donde hay sitio para el detalle.
+static func formatear_numero(valor: float) -> String:
+	var abs_valor: float = absf(valor)
+	if abs_valor >= 1_000_000_000_000.0:
+		return "%.2fT" % (valor / 1_000_000_000_000.0)
+	elif abs_valor >= 1_000_000_000.0:
+		return "%.2fB" % (valor / 1_000_000_000.0)
+	elif abs_valor >= 1_000_000.0:
+		return "%.2fM" % (valor / 1_000_000.0)
+	elif abs_valor >= 1_000.0:
+		return "%.2fK" % (valor / 1_000.0)
+	else:
+		return "%d" % int(valor)
+
+
+# Formato corto con 1 decimal: 1.5K, 2.4M, 3.1B, 1.2T. Se usa donde el
+# espacio es poco (barra superior de fichas, ventana de ganancias offline,
+# popup de la Liga).
+static func formatear_compacto(valor: float) -> String:
+	var abs_valor: float = absf(valor)
+	if abs_valor >= 1_000_000_000_000.0:
+		return "%.1fT" % (valor / 1_000_000_000_000.0)
+	elif abs_valor >= 1_000_000_000.0:
+		return "%.1fB" % (valor / 1_000_000_000.0)
+	elif abs_valor >= 1_000_000.0:
+		return "%.1fM" % (valor / 1_000_000.0)
+	elif abs_valor >= 1_000.0:
+		return "%.1fK" % (valor / 1_000.0)
+	else:
+		return str(int(valor))
+
+
+# ─────────────────────────────────────────
+#  TIEMPO (entran segundos)
+# ─────────────────────────────────────────
+
+# "3h 05m"
+@warning_ignore("integer_division")
+static func formatear_hm(segundos: int) -> String:
+	return "%dh %02dm" % [segundos / 3600, (segundos % 3600) / 60]
+
+
+# "05:30" (minutos:segundos, sin tope de minutos)
+@warning_ignore("integer_division")
+static func formatear_ms(segundos: int) -> String:
+	return "%02d:%02d" % [segundos / 60, segundos % 60]
+
+
+# "03h 05m 30s"
+@warning_ignore("integer_division")
+static func formatear_hms(segundos: int) -> String:
+	return "%02dh %02dm %02ds" % [segundos / 3600, (segundos % 3600) / 60, segundos % 60]

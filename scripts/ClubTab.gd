@@ -292,11 +292,11 @@ func _actualizar_estado_video() -> void:
 		btn_ver_video.disabled = true
 		if GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
 			var segundos: int = GameManager.segundos_para_reset_diario()
-			var tiempo: String = "%dh %02dm" % [segundos / 3600, (segundos % 3600) / 60]
+			var tiempo: String = Utilidades.formatear_hm(segundos)
 			btn_ver_video.text = tr("CLUB_VIDEO_VUELVE_EN").format({"tiempo": tiempo})
 		else:
 			var segundos: int = GameManager.segundos_para_siguiente_video()
-			var tiempo: String = "%02d:%02d" % [segundos / 60, segundos % 60]
+			var tiempo: String = Utilidades.formatear_ms(segundos)
 			btn_ver_video.text = tr("CLUB_VIDEO_DISPONIBLE_EN").format({"tiempo": tiempo})
 
 
@@ -341,7 +341,7 @@ func _actualizar_estado_boost() -> void:
 		var s: int = GameManager.boost_segundos_restantes
 		btn_boost.disabled = true
 		btn_boost.icon = null
-		btn_boost.text = tr("CLUB_BOOST_ACTIVO").format({"tiempo": "%02d:%02d" % [s / 60, s % 60]})
+		btn_boost.text = tr("CLUB_BOOST_ACTIVO").format({"tiempo": Utilidades.formatear_ms(s)})
 	else:
 		btn_boost.text = tr("CLUB_BOOST_BOTON").format({"n": GameManager.BOOST_COSTE_TOKENS})
 		btn_boost.disabled = GameManager.tokens < GameManager.BOOST_COSTE_TOKENS
@@ -600,7 +600,7 @@ func _crear_fila_logro(categoria: String, indice: int, hito: Dictionary, actual:
 func _texto_premio(hito: Dictionary) -> String:
 	var partes: Array = []
 	if hito.get("fichas", 0.0) > 0.0:
-		partes.append("+%s 💵" % GameManager.formatear_numero(hito["fichas"]))
+		partes.append("+%s 💵" % Utilidades.formatear_numero(hito["fichas"]))
 	if hito.get("horas", 0.0) > 0.0:
 		var horas: float = hito["horas"]
 		if horas < 1.0:

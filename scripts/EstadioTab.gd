@@ -6,6 +6,16 @@ extends PanelContainer
 # dos hitos muy seguidos (poco probable, pero por seguridad).
 var notificacion_actual: PanelContainer = null
 
+# Clave de traducción del nombre de cada edificio, por id (para el aviso de
+# relleno con tokens).
+const CLAVES_NOMBRE_EDIFICIO: Dictionary = {
+	"gradas_norte": "ESTADIO_NOMBRE_GRADAS_NORTE", "gradas_sur": "ESTADIO_NOMBRE_GRADAS_SUR",
+	"gradas_este": "ESTADIO_NOMBRE_GRADAS_ESTE",   "gradas_oeste": "ESTADIO_NOMBRE_GRADAS_OESTE",
+	"tienda": "ESTADIO_NOMBRE_TIENDA",             "cafeteria": "ESTADIO_NOMBRE_CAFETERIA",
+	"sala_prensa": "ESTADIO_NOMBRE_SALA_PRENSA",   "palco_vip": "ESTADIO_NOMBRE_PALCO_VIP",
+	"academia": "ESTADIO_NOMBRE_ACADEMIA",         "entrenador": "ESTADIO_NOMBRE_ENTRENADOR",
+}
+
 func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
@@ -119,7 +129,7 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 		# ── Al llegar al tope, ya no tiene sentido mostrar un precio ────────
 		info.text = "+%.1f/s" % produccion
 	else:
-		info.text = "+%.1f/s  |  💵 %s" % [produccion, GameManager.formatear_numero(coste)]
+		info.text = "+%.1f/s  |  💵 %s" % [produccion, Utilidades.formatear_numero(coste)]
 	info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
 	vbox.add_child(info)
 
@@ -131,7 +141,7 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 		btn.disabled = true
 	else:
 		btn.text     = tr("COMUN_MEJORAR")
-		btn.disabled = GameManager.fichas < coste
+		btn.disabled = not GameManager.puede_pagar_con_relleno(coste)
 		btn.pressed.connect(_on_mejorar.bind(id))
 
 	hbox.add_child(vbox)
@@ -171,7 +181,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		if al_maximo:
 			info.text = "+%.1f/s" % produccion
 		else:
-			info.text = "+%.1f/s  |  💵 %s" % [produccion, GameManager.formatear_numero(coste_fichas)]
+			info.text = "+%.1f/s  |  💵 %s" % [produccion, Utilidades.formatear_numero(coste_fichas)]
 		info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
 		vbox.add_child(titulo)
 		vbox.add_child(info)
@@ -181,7 +191,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 			btn.disabled = true
 		else:
 			btn.text     = tr("COMUN_MEJORAR")
-			btn.disabled = GameManager.fichas < coste_fichas
+			btn.disabled = not GameManager.puede_pagar_con_relleno(coste_fichas)
 			btn.pressed.connect(_on_mejorar.bind(id))
 	else:
 		titulo.text = "🔒 %s" % nombre
@@ -270,7 +280,7 @@ func _tarjeta_entrenador() -> void:
 
 		var info_lbl = Label.new()
 		info_lbl.text = tr("ESTADIO_ENTRENADOR_DESBLOQUEAR_COSTE").format({
-			"fichas": GameManager.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR),
+			"fichas": Utilidades.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR),
 			"tokens": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		})
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
@@ -280,11 +290,11 @@ func _tarjeta_entrenador() -> void:
 		vbox.add_child(info_hbox)
 
 		btn.text     = tr("COMUN_DESBLOQUEAR")
-		btn.disabled = (
-			GameManager.fichas < GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
-			or GameManager.tokens < GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		btn.disabled = not GameManager.puede_pagar_con_relleno(
+			GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR,
+			GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		)
-		btn.pressed.connect(func(): GameManager.desbloquear_entrenador())
+		btn.pressed.connect(_on_desbloquear_entrenador)
 
 	hbox.add_child(vbox)
 	hbox.add_child(btn)
@@ -333,7 +343,7 @@ func _actualizar_botones() -> void:
 		elif GameManager.esta_nivel_maximo(d["nivel"], tope):
 			btn.disabled = true
 		else:
-			btn.disabled = GameManager.fichas < d["coste"]
+			btn.disabled = not GameManager.puede_pagar_con_relleno(d["coste"])
 
 	_actualizar_boton_entrenador()
 
@@ -360,29 +370,70 @@ func _actualizar_boton_entrenador() -> void:
 	if GameManager.entrenador_desbloqueado:
 		btn.disabled = (
 			GameManager.esta_nivel_maximo(GameManager.entrenador_nivel)
-			or GameManager.fichas < GameManager.coste_entrenador()
+			or not GameManager.puede_pagar_con_relleno(GameManager.coste_entrenador())
 		)
 	elif not GameManager.entrenador_desbloqueable_por_division():
 		btn.disabled = true
 	else:
-		btn.disabled = (
-			GameManager.fichas < GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
-			or GameManager.tokens < GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+		btn.disabled = not GameManager.puede_pagar_con_relleno(
+			GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR,
+			GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		)
 
 
+# Si tienes las fichas, mejora directamente. Si faltan pero llegan los tokens,
+# avisa de cuánto costaría completarlas y deja elegir entre esperar o pagar.
 func _on_mejorar(id: String) -> void:
-	match id:
-		"gradas_norte": GameManager.mejorar_gradas_norte()
-		"gradas_sur":   GameManager.mejorar_gradas_sur()
-		"gradas_este":  GameManager.mejorar_gradas_este()
-		"gradas_oeste": GameManager.mejorar_gradas_oeste()
-		"tienda":      GameManager.mejorar_tienda()
-		"cafeteria":   GameManager.mejorar_cafeteria()
-		"sala_prensa": GameManager.mejorar_sala_prensa()
-		"palco_vip":   GameManager.mejorar_palco_vip()
-		"academia":    GameManager.mejorar_academia()
-		"entrenador":  GameManager.mejorar_entrenador()
+	var coste: int = GameManager._coste_edificio(id)
+	if coste < 0:
+		return
+	if GameManager.fichas >= coste:
+		GameManager.mejorar_edificio_con_relleno(id)
+		return
+	_mostrar_aviso_relleno(
+		tr(CLAVES_NOMBRE_EDIFICIO.get(id, "")),
+		GameManager.fichas_que_faltan(coste),
+		GameManager.tokens_relleno(coste),
+		func(): GameManager.mejorar_edificio_con_relleno(id)
+	)
+
+
+# Igual para el desbloqueo del Entrenador: el total incluye su token de siempre.
+func _on_desbloquear_entrenador() -> void:
+	var coste: float = GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
+	if GameManager.fichas >= coste:
+		GameManager.desbloquear_entrenador_con_relleno()
+		return
+	_mostrar_aviso_relleno(
+		tr("ESTADIO_NOMBRE_ENTRENADOR"),
+		GameManager.fichas_que_faltan(coste),
+		GameManager.tokens_relleno(coste) + GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR,
+		func(): GameManager.desbloquear_entrenador_con_relleno()
+	)
+
+
+# Aviso de confirmación del relleno. "tokens_total" es lo que se cobrará en
+# tokens en total. El diálogo es modal, así que su texto se compone al pulsar.
+func _mostrar_aviso_relleno(nombre_edificio: String, faltan: float, tokens_total: int, accion: Callable) -> void:
+	var dialogo := ConfirmationDialog.new()
+	dialogo.title       = tr("ESTADIO_RELLENO_TITULO")
+	dialogo.dialog_text = "%s\n\n%s" % [
+		tr("ESTADIO_RELLENO_PREGUNTA").format({
+			"faltan":   Utilidades.formatear_numero(faltan),
+			"edificio": nombre_edificio
+		}),
+		tr("ESTADIO_RELLENO_OFERTA_UNO" if tokens_total == 1 else "ESTADIO_RELLENO_OFERTA").format({"n": tokens_total})
+	]
+	dialogo.get_ok_button().text     = tr("ESTADIO_RELLENO_PAGAR_UNO" if tokens_total == 1 else "ESTADIO_RELLENO_PAGAR").format({"n": tokens_total})
+	dialogo.get_cancel_button().text = tr("ESTADIO_RELLENO_ESPERAR")
+	dialogo.confirmed.connect(func():
+		accion.call()
+		dialogo.queue_free()
+	)
+	dialogo.canceled.connect(dialogo.queue_free)
+	add_child(dialogo)
+	dialogo.popup_centered()
+
 
 func _on_desbloquear(id: String) -> void:
 	match id:

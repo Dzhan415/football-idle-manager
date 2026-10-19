@@ -134,7 +134,7 @@ func _actualizar_resultado_label() -> void:
 		"marcador":  marcador
 	})
 	if _ultimo_resultado.has("recompensa"):
-		texto += " | 💵 +%s" % GameManager.formatear_numero(_ultimo_resultado["recompensa"])
+		texto += " | 💵 +%s" % Utilidades.formatear_numero(_ultimo_resultado["recompensa"])
 
 	resultado_label.text = texto
 

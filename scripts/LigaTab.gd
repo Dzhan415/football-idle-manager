@@ -128,6 +128,13 @@ func _on_temporada_iniciada() -> void:
 	_actualizar_ui()
 
 func _on_jugar_pressed() -> void:
+	# Temporada terminada: el botón hace de "Nueva temporada". Es la salida
+	# para cuando se cerró el juego con el popup de fin de temporada abierto
+	# (el popup no se guarda, y sin esto la Liga se quedaba bloqueada).
+	# nueva_temporada() emite temporada_iniciada, que repinta la pestaña.
+	if GameManager.jornada_actual >= GameManager.rivales.size():
+		GameManager.nueva_temporada()
+		return
 	var resultado = GameManager.simular_partido()
 	if resultado.has("error"):
 		# "temporada_terminada" y "no_toca_liga" no deberían poder llegar
@@ -172,7 +179,10 @@ func _actualizar_ui() -> void:
 	# Bloque post-v0.7.1 — Copa/Champions: si ahora mismo toca turno de
 	# Copa, se desactiva el botón de Liga y se avisa de a dónde ir.
 	var toca_copa: bool = GameManager.turno_actual() == "copa"
-	jugar_button.disabled = GameManager.jornada_actual >= jornadas_totales or toca_copa
+	var temporada_terminada: bool = GameManager.jornada_actual >= jornadas_totales
+	# Con la temporada terminada el botón sirve para empezar la siguiente.
+	jugar_button.text     = tr("LIGA_POPUP_NUEVA_TEMPORADA") if temporada_terminada else tr("LIGA_BOTON_JUGAR")
+	jugar_button.disabled = toca_copa and not temporada_terminada
 
 	# El ResultadoLabel se decide siempre desde el estado actual: aviso de
 	# Copa si toca Copa; si no, el último partido de Liga; si no, vacío.
@@ -412,7 +422,7 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 
 		if hay_fichas:
 			var fichas_lbl = Label.new()
-			fichas_lbl.text = tr("LIGA_POPUP_BONUS_FICHAS").format({"n": _fmt(fichas_bonus)})
+			fichas_lbl.text = tr("LIGA_POPUP_BONUS_FICHAS").format({"n": Utilidades.formatear_compacto(fichas_bonus)})
 			fichas_lbl.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
 			fichas_lbl.add_theme_font_size_override("font_size", 16)
 			bonus_hbox.add_child(fichas_lbl)
@@ -456,11 +466,3 @@ func _on_nueva_temporada_pressed() -> void:
 		_popup_fin.queue_free()
 		_popup_fin = null
 	_datos_popup_fin = {}
-
-func _fmt(n: float) -> String:
-	if n >= 1_000_000.0:
-		return "%.1fM" % (n / 1_000_000.0)
-	elif n >= 1_000.0:
-		return "%.1fK" % (n / 1_000.0)
-	else:
-		return str(int(n))

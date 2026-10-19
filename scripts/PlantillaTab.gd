@@ -125,11 +125,14 @@ func _actualizar_overall_label() -> void:
 	var bono_entrenamiento: int = int(GameManager._bono_entrenamiento_total())
 
 	overall_label.text = tr("PLANTILLA_OVERALL_DESGLOSE").format({
-		"total":         GameManager.overall_total(),
-		"mercado":       GameManager.overall_equipo,
-		"entrenador":    bono_entrenador,
-		"entrenamiento": bono_entrenamiento,
-		"tope":          GameManager._tope_overall_actual()
+		"total":             GameManager.overall_total(),
+		"mercado":           GameManager.overall_equipo,
+		"mercado_max":       GameManager._tope_overall_equipo_actual(),
+		"entrenador":        bono_entrenador,
+		"entrenador_max":    GameManager.entrenador_bono_maximo(),
+		"entrenamiento":     bono_entrenamiento,
+		"entrenamiento_max": GameManager.entrenamiento_bono_maximo(),
+		"tope":              GameManager._tope_overall_actual()
 	})
 
 	var aviso: String  = GameManager.aviso_tope_overall()
@@ -250,7 +253,7 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	vbox.add_child(overall_lbl)
 
 	var nivel_ent: int = jugador.get("nivel_entrenamiento", 0)
-	var bono_ovr: float = nivel_ent * GameManager.BONUS_OVR_POR_NIVEL_ENTRENAMIENTO
+	var bono_ovr: float = GameManager.bono_entrenamiento_jugador(jugador)
 	var bono_texto: String = "%.1f" % bono_ovr
 	var entrenamiento_lbl := Label.new()
 	entrenamiento_lbl.add_theme_font_size_override("font_size", 12)
@@ -278,7 +281,7 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	else:
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
 		# El salto de línea va en código, no dentro de la celda del CSV.
-		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "\n💵 " + GameManager.formatear_numero(coste)
+		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "\n💵 " + Utilidades.formatear_numero(coste)
 		btn_entrenar.disabled = GameManager.fichas < coste
 		btn_entrenar.pressed.connect(_on_entrenar_pressed.bind(indice))
 		botones_entrenar.append({"boton": btn_entrenar, "indice": indice})
@@ -326,7 +329,7 @@ func _confirmar_venta(indice: int) -> void:
 	dialogo.dialog_text = "%s\n\n%s\n%s" % [
 		tr("PLANTILLA_VENTA_PREGUNTA").format({"nombre": jugador["nombre"]}),
 		tr("PLANTILLA_VENTA_REEMBOLSO").format({
-			"reembolso": GameManager.formatear_numero(reembolso),
+			"reembolso": Utilidades.formatear_numero(reembolso),
 			"pct":       porcentaje
 		}),
 		tr("PLANTILLA_VENTA_PERDIDA")
@@ -364,7 +367,7 @@ func _actualizar_texto_boton_vender(boton: Button, indice: int) -> void:
 		boton.disabled = false
 	else:
 		var segundos: int = GameManager.segundos_para_poder_vender(indice)
-		boton.text     = tr("PLANTILLA_BOTON_VENDER") + "\n(%dh %02dm)" % [segundos / 3600, (segundos % 3600) / 60]
+		boton.text     = tr("PLANTILLA_BOTON_VENDER") + "\n(" + Utilidades.formatear_hm(segundos) + ")"
 		boton.disabled = true
 
 

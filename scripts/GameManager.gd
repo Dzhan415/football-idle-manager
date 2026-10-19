@@ -80,39 +80,6 @@ var nombre_cambiado_gratis: bool = false
 const COSTE_TOKEN_CAMBIO_NOMBRE: int = 1
 
 # ─────────────────────────────────────────
-#  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
-# ─────────────────────────────────────────
-# Mismo patrón que la identidad de Club (primer cambio gratis, luego
-# cuesta), pero pagando FICHAS en vez de tokens: esto es el sumidero de
-# fichas secundario que pedimos en el diseño del bloque, no un gasto de
-# recurso premium.
-var estadio_nombre: String      = "Estadio Municipal"
-var estadio_bandera_indice: int = -1   # -1 = todavía no ha elegido bandera
-var estadio_cesped_indice: int  = 0    # 0 = Verde clásico por defecto
-
-var estadio_nombre_cambiado_gratis: bool  = false
-var estadio_bandera_cambiada_gratis: bool = false
-var estadio_cesped_cambiado_gratis: bool  = false
-
-const COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO: float = 300.0
-const COSTE_FICHAS_CAMBIO_BANDERA: float        = 500.0
-const COSTE_FICHAS_CAMBIO_CESPED: float         = 150.0
-const NUM_BANDERAS_DISPONIBLES: int             = 15
-
-# Cada césped es un patrón dibujado por código (sin imágenes nuevas):
-# "solido" pinta un color liso, el resto alternan color_principal y
-# color_secundario en la forma que indica su nombre.
-const CONFIG_CESPED: Array = [
-	{"nombre": "Verde clásico",       "patron": "solido",   "color_principal": Color("#1A7A3C"), "color_secundario": Color("#1A7A3C")},
-	{"nombre": "Rayas verticales",    "patron": "rayas_v",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-	{"nombre": "Rayas diagonales",    "patron": "rayas_d",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-	{"nombre": "Cuadros",             "patron": "cuadros",  "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-	{"nombre": "Círculos concéntricos", "patron": "circulos", "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-	{"nombre": "Rombos",              "patron": "rombos",   "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-	{"nombre": "Ondulado",            "patron": "ondas",    "color_principal": Color("#1A7A3C"), "color_secundario": Color("#156530")},
-]
-
-# ─────────────────────────────────────────
 #  PRODUCCIÓN IDLE
 # ─────────────────────────────────────────
 var fichas_por_segundo: float = 0.0
@@ -424,8 +391,6 @@ const COSTE_ROTACION_TRAMO_4: int = 1
 # separado del bono del Entrenador: así cada fuente de progreso tiene
 # su propio límite y no se pisan entre sí.
 const OVERALL_MAXIMO_EQUIPO: int = 120   # tope de overall_equipo (solo fichajes)
-const OVERALL_MAXIMO_FUTURO: int = 120   # alias legado, mismo valor — no eliminado para no romper referencias
-const OVERALL_MAXIMO_TOTAL: int  = 145   # alias legado (equipo+Entrenador); overall_total() ya no lo usa como tope, ver OVERALL_MAXIMO_ABSOLUTO
 const OVERALL_MAXIMO_ABSOLUTO: int = 220 # tope final entre Mercado + Entrenador + Entrenamiento de Plantilla — 8 puntos por encima del rival más duro de división 21 (212), para que con todo invertido tengas ventaja real, no solo empate
 
 # ─────────────────────────────────────────
@@ -607,9 +572,6 @@ func _cerrar_copa_temporada() -> void:
 	for i in range(indice_calendario, calendario_temporada.size()):
 		calendario_temporada[i] = "L"
 
-func puede_jugar_copa() -> bool:
-	return nivel_prestigio >= 1 and turno_actual() == "copa"
-
 signal copa_partido_jugado(resultado: Dictionary)
 signal copa_desbloqueada
 
@@ -731,7 +693,7 @@ func jugar_partido_copa() -> Dictionary:
 var plantilla: Array = []
 
 const NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR: int = 10
-const BONUS_OVR_POR_NIVEL_ENTRENAMIENTO: float = 0.2
+const DECIMAS_OVR_POR_NIVEL_ENTRENAMIENTO: Dictionary = {"Normal": 2, "Destacado": 3, "Estrella": 4}
 const PORCENTAJE_REEMBOLSO_VENTA: float = 0.5
 
 const COSTE_BASE_ENTRENAMIENTO_NORMAL: int    = 300
@@ -848,6 +810,16 @@ const BOOST_COSTE_TOKENS: int      = 2
 const BOOST_DURACION_SEGUNDOS: int = 3600
 const BOOST_MULTIPLICADOR: float   = 2.0
 var boost_segundos_restantes: int  = 0
+
+# ─────────────────────────────────────────
+#  RELLENO DE FICHAS CON TOKENS (Bloque 1, tarea 3)
+# ─────────────────────────────────────────
+# Si te faltan fichas para mejorar un edificio, los tokens completan lo que
+# falta. Precio proporcional a lo que produces: cada token "vale" estos
+# minutos de producción BASE (sin el boost, para que el boost no abarate el
+# relleno). 30 min por token = el mismo ritmo que el Boost ×2 (2 tokens por 1 h
+# de producción extra). Valor inicial: recalibrar con el registro CSV.
+const MINUTOS_POR_TOKEN: float = 30.0
 
 # ─────────────────────────────────────────
 #  LOGROS (Bloque 4) — contadores y tablas
@@ -1077,9 +1049,6 @@ signal prestigio_realizado(nuevo_nivel_prestigio: int)
 
 # Señales del sistema de Club / Logros
 signal club_nombre_actualizado(nuevo_nombre: String)
-signal estadio_nombre_actualizado(nuevo_nombre: String)
-signal estadio_bandera_actualizada(nuevo_indice: int)
-signal estadio_cesped_actualizado(nuevo_indice: int)
 signal racha_login_actualizada(racha_actual: int, racha_maxima: int)
 # Se dispara cuando un hito LLEGA a su objetivo pero todavía no se ha
 # reclamado (la UI la usa para el aviso de "tienes recompensas esperando").
@@ -1093,11 +1062,53 @@ signal logro_alcanzado(categoria: String, cantidad: int, fichas_ganadas: float, 
 # Pon REGISTRO_ACTIVO en false para apagarlo sin borrar el código.
 const REGISTRO_ACTIVO: bool = true
 const RUTA_REGISTRO: String = "user://registro_balance.csv"
+const RUTA_REGISTRO_COPIA: String = "user://registro_balance_copia_antes_de_columnas.csv"
+
+# Las 3 últimas columnas se añadieron al final para no perder el registro
+# anterior (las filas viejas las llevan vacías):
+#  - relleno_tokens: tokens gastados en un relleno (sin contar el token fijo
+#    del desbloqueo del Entrenador). Solo en las filas "relleno:<edificio>".
+#  - relleno_fichas: fichas que faltaban y cubrió ese relleno.
+#  - horas_desde_cierre: horas reales desde el último guardado (tiempo_cierre)
+#    hasta abrir el juego, SIN el tope offline de 8 h. Solo en "inicio_sesion".
+# La columna "fps" ya es la producción BASE por segundo (sin boost): x60 da
+# la producción por minuto.
+const CABECERA_REGISTRO: String = "fecha_hora,unix,evento,temporada,division,jornada,posicion,resultado,fps,suma_niveles_estadio,fichas,tokens,overall_total,prestigio,relleno_tokens,relleno_fichas,horas_desde_cierre"
+
+# Se rellena en cargar(): horas reales desde el último cierre. -1 = no hay dato
+# (primera partida), y la columna sale vacía.
+var registro_horas_desde_cierre: float = -1.0
+
+# Si el CSV existente tiene la cabecera antigua (14 columnas), la cambia por la
+# nueva. Antes hace una copia de seguridad del archivo entero. Una vez
+# migrado, no hace nada. Se puede borrar cuando acabe la fase de pruebas.
+func _migrar_cabecera_registro() -> void:
+	if not REGISTRO_ACTIVO or not FileAccess.file_exists(RUTA_REGISTRO):
+		return
+	var lectura = FileAccess.open(RUTA_REGISTRO, FileAccess.READ)
+	if lectura == null:
+		return
+	var texto: String = lectura.get_as_text()
+	lectura.close()
+	var salto: int = texto.find("\n")
+	if salto < 0:
+		return
+	if texto.substr(0, salto).contains("relleno_tokens"):
+		return
+	DirAccess.copy_absolute(RUTA_REGISTRO, RUTA_REGISTRO_COPIA)
+	var escritura = FileAccess.open(RUTA_REGISTRO, FileAccess.WRITE)
+	if escritura == null:
+		return
+	escritura.store_string(CABECERA_REGISTRO + texto.substr(salto))
+	escritura.close()
  
 # Añade UNA línea al CSV con una foto del estado del juego en este momento.
-#  - "evento": qué ha pasado (inicio_sesion, fin_temporada, estadio:<edificio>:<nivel>, prestigio)
+#  - "evento": qué ha pasado (inicio_sesion, fin_temporada, estadio:<edificio>:<nivel>,
+#    relleno:<edificio>, prestigio)
 #  - "posicion"/"resultado": solo se rellenan en fin_temporada
-func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "") -> void:
+#  - "relleno_tokens"/"relleno_fichas": solo en relleno (-1 = columna vacía)
+#  - "horas_desde_cierre": solo en inicio_sesion (-1 = columna vacía)
+func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "", relleno_tokens: int = -1, relleno_fichas: float = -1.0, horas_desde_cierre: float = -1.0) -> void:
 	if not REGISTRO_ACTIVO:
 		return
  
@@ -1110,9 +1121,13 @@ func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "
 	if existe:
 		archivo.seek_end()
 	else:
-		archivo.store_line("fecha_hora,unix,evento,temporada,division,jornada,posicion,resultado,fps,suma_niveles_estadio,fichas,tokens,overall_total,prestigio")
+		archivo.store_line(CABECERA_REGISTRO)
  
-	var linea: String = "%s,%d,%s,%d,%d,%d,%d,%s,%.2f,%d,%.0f,%d,%d,%d" % [
+	var relleno_tokens_txt: String = "" if relleno_tokens < 0 else str(relleno_tokens)
+	var relleno_fichas_txt: String = "" if relleno_fichas < 0.0 else "%.0f" % relleno_fichas
+	var horas_txt: String          = "" if horas_desde_cierre < 0.0 else "%.2f" % horas_desde_cierre
+ 
+	var linea: String = "%s,%d,%s,%d,%d,%d,%d,%s,%.2f,%d,%.0f,%d,%d,%d,%s,%s,%s" % [
 		Time.get_datetime_string_from_system(),
 		int(Time.get_unix_time_from_system()),
 		evento,
@@ -1127,6 +1142,9 @@ func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "
 		tokens,
 		overall_total(),
 		nivel_prestigio,
+		relleno_tokens_txt,
+		relleno_fichas_txt,
+		horas_txt,
 	]
 	archivo.store_line(linea)
 	archivo.close()
@@ -1151,7 +1169,8 @@ func _ready() -> void:
 	# dejan una línea; y una más cada vez que se abre el juego.
 	estadio_mejorado.connect(func(edificio, nivel): _registrar_balance("estadio:%s:%d" % [edificio, nivel]))
 	prestigio_realizado.connect(func(_n): _registrar_balance("prestigio"))
-	_registrar_balance("inicio_sesion")
+	_migrar_cabecera_registro()
+	_registrar_balance("inicio_sesion", 0, "", -1, -1.0, registro_horas_desde_cierre)
 
 
 func _notification(what: int) -> void:
@@ -1269,87 +1288,6 @@ func nombre_club_mostrado() -> String:
 	return tr("CLUB_NOMBRE_POR_DEFECTO")
 
 # ─────────────────────────────────────────
-#  ESTADIO — PERSONALIZACIÓN (Bloque 4.5, Tarea 5)
-# ─────────────────────────────────────────
-func cambiar_nombre_estadio(nuevo_nombre: String) -> bool:
-	nuevo_nombre = nuevo_nombre.strip_edges()
-	if nuevo_nombre == "":
-		return false
-
-	if not estadio_nombre_cambiado_gratis:
-		estadio_nombre_cambiado_gratis = true
-	else:
-		if not gastar_fichas(COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO):
-			return false
-
-	estadio_nombre = nuevo_nombre
-	emit_signal("estadio_nombre_actualizado", estadio_nombre)
-	guardar()
-	return true
-
-
-func cambiar_bandera_estadio(indice: int) -> bool:
-	if indice < 0 or indice >= NUM_BANDERAS_DISPONIBLES:
-		return false
-
-	if not estadio_bandera_cambiada_gratis:
-		estadio_bandera_cambiada_gratis = true
-	else:
-		if not gastar_fichas(COSTE_FICHAS_CAMBIO_BANDERA):
-			return false
-
-	estadio_bandera_indice = indice
-	emit_signal("estadio_bandera_actualizada", estadio_bandera_indice)
-	guardar()
-	return true
-
-
-func cambiar_cesped_estadio(indice: int) -> bool:
-	if indice < 0 or indice >= CONFIG_CESPED.size():
-		return false
-	if indice == estadio_cesped_indice:
-		return false  # ya está puesto este, no cobramos por "cambiar" a lo mismo
-
-	if not estadio_cesped_cambiado_gratis:
-		estadio_cesped_cambiado_gratis = true
-	else:
-		if not gastar_fichas(COSTE_FICHAS_CAMBIO_CESPED):
-			return false
-
-	estadio_cesped_indice = indice
-	emit_signal("estadio_cesped_actualizado", estadio_cesped_indice)
-	guardar()
-	return true
-
-
-# Devuelve la ruta de la bandera actualmente elegida, o "" si el jugador
-# todavía no ha elegido ninguna.
-func ruta_bandera_actual() -> String:
-	if estadio_bandera_indice < 0:
-		return ""
-	return ruta_bandera(estadio_bandera_indice)
-
-
-# Devuelve la ruta de una bandera concreta por índice, sin mirar si es
-# la elegida o no. Lo usa el selector para pintar la galería.
-func ruta_bandera(indice: int) -> String:
-	return "res://assets/images/banderas/bandera_%02d.png" % (indice + 1)
-
-
-# Coste del PRÓXIMO cambio de cada propiedad (0.0 si todavía es gratis).
-# Lo usa la UI para mostrar "Gratis" o el precio real sin duplicar la
-# lógica de "cambiado_gratis" en ClubTab.
-func coste_proximo_cambio_nombre_estadio() -> float:
-	return 0.0 if not estadio_nombre_cambiado_gratis else COSTE_FICHAS_CAMBIO_NOMBRE_ESTADIO
-
-func coste_proximo_cambio_bandera() -> float:
-	return 0.0 if not estadio_bandera_cambiada_gratis else COSTE_FICHAS_CAMBIO_BANDERA
-
-func coste_proximo_cambio_cesped() -> float:
-	return 0.0 if not estadio_cesped_cambiado_gratis else COSTE_FICHAS_CAMBIO_CESPED
-
-
-# ─────────────────────────────────────────
 #  LOGIN DIARIO
 # ─────────────────────────────────────────
 # Se llama una vez al arrancar el juego. Si es el primer login del día,
@@ -1389,19 +1327,6 @@ func _coste_exponencial(base: int, nivel: int) -> int:
 
 func esta_nivel_maximo(nivel: int, tope: int = NIVEL_MAXIMO_EDIFICIO) -> bool:
 	return nivel >= tope
-
-func formatear_numero(valor: float) -> String:
-	var abs_valor: float = abs(valor)
-	if abs_valor >= 1_000_000_000_000.0:
-		return "%.2fT" % (valor / 1_000_000_000_000.0)
-	elif abs_valor >= 1_000_000_000.0:
-		return "%.2fB" % (valor / 1_000_000_000.0)
-	elif abs_valor >= 1_000_000.0:
-		return "%.2fM" % (valor / 1_000_000.0)
-	elif abs_valor >= 1_000.0:
-		return "%.2fK" % (valor / 1_000.0)
-	else:
-		return "%d" % int(valor)
 
 func _calcular_tokens_hito(base: int, multiplicador: float, nivel: int) -> int:
 	var tier: int = (nivel / INTERVALO_HITO_TOKENS) - 1
@@ -1517,6 +1442,7 @@ func desbloquear_palco_vip() -> bool:
 	recalcular_produccion()
 	emit_signal("tokens_actualizados", tokens)
 	emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
+	_comprobar_logros_estadio()
 	return true
 
 func mejorar_palco_vip() -> bool:
@@ -1541,6 +1467,7 @@ func desbloquear_academia() -> bool:
 	recalcular_produccion()
 	emit_signal("tokens_actualizados", tokens)
 	emit_signal("estadio_mejorado", "Academia", academia_nivel)
+	_comprobar_logros_estadio()
 	return true
 
 func mejorar_academia() -> bool:
@@ -1590,6 +1517,7 @@ func desbloquear_entrenador() -> bool:
 	recalcular_produccion()
 	emit_signal("overall_actualizado", overall_total())
 	emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
+	_comprobar_logros_estadio()
 
 	# Bloque Tutorial, parte 3 (hitos reactivos): este es el único aviso
 	# reactivo de Estadio. Se dispara justo aquí, en el momento exacto en
@@ -1614,6 +1542,105 @@ func mejorar_entrenador() -> bool:
 		return true
 	return false
 
+# ─────────────────────────────────────────
+#  RELLENO DE FICHAS CON TOKENS — lógica
+# ─────────────────────────────────────────
+# Tokens necesarios para cubrir "faltan" fichas: faltan / fichas que produces
+# en MINUTOS_POR_TOKEN minutos, redondeado al token más cercano, mínimo 1.
+# 0 si no falta nada.
+func tokens_para_completar(faltan: float) -> int:
+	if faltan <= 0.0:
+		return 0
+	var por_token: float = fichas_por_segundo * 60.0 * MINUTOS_POR_TOKEN
+	if por_token <= 0.0:
+		return 1
+	return maxi(1, roundi(faltan / por_token))
+
+func fichas_que_faltan(coste: float) -> float:
+	return maxf(0.0, coste - fichas)
+
+# Tokens que costaría completar las fichas de "coste" ahora mismo (0 si ya
+# las tienes).
+func tokens_relleno(coste: float) -> int:
+	return tokens_para_completar(fichas_que_faltan(coste))
+
+# ¿Se puede pagar "coste" con tus fichas + relleno de tokens? "tokens_extra" son
+# tokens que la acción cobra aparte (ej. el desbloqueo del Entrenador).
+func puede_pagar_con_relleno(coste: float, tokens_extra: int = 0) -> bool:
+	return tokens >= tokens_relleno(coste) + tokens_extra
+
+# Id de edificio (los mismos que usa EstadioTab) -> coste de su siguiente nivel.
+func _coste_edificio(id: String) -> int:
+	match id:
+		"gradas_norte": return coste_gradas_norte()
+		"gradas_sur":   return coste_gradas_sur()
+		"gradas_este":  return coste_gradas_este()
+		"gradas_oeste": return coste_gradas_oeste()
+		"tienda":       return coste_tienda()
+		"cafeteria":    return coste_cafeteria()
+		"sala_prensa":  return coste_sala_prensa()
+		"palco_vip":    return coste_palco_vip()
+		"academia":     return coste_academia()
+		"entrenador":   return coste_entrenador()
+	return -1
+
+func _mejorar_edificio(id: String) -> bool:
+	match id:
+		"gradas_norte": return mejorar_gradas_norte()
+		"gradas_sur":   return mejorar_gradas_sur()
+		"gradas_este":  return mejorar_gradas_este()
+		"gradas_oeste": return mejorar_gradas_oeste()
+		"tienda":       return mejorar_tienda()
+		"cafeteria":    return mejorar_cafeteria()
+		"sala_prensa":  return mejorar_sala_prensa()
+		"palco_vip":    return mejorar_palco_vip()
+		"academia":     return mejorar_academia()
+		"entrenador":   return mejorar_entrenador()
+	return false
+
+# Núcleo del relleno: cobra los tokens que faltan, deja las fichas justo en
+# "coste" y ejecuta la acción normal (que gasta las fichas como siempre, así los
+# hitos, logros y señales no se duplican). Si la acción falla (nivel máximo...),
+# devuelve los tokens y las fichas como estaban.
+func _con_relleno(coste: float, tokens_extra: int, accion: Callable, id: String = "") -> bool:
+	var n: int = tokens_relleno(coste)
+	if tokens < n + tokens_extra:
+		return false
+	var fichas_antes: float = fichas
+	if n > 0:
+		tokens -= n
+		fichas   = maxf(fichas, coste)
+		emit_signal("tokens_actualizados", tokens)
+		emit_signal("fichas_actualizadas", fichas)
+	if accion.call():
+		# Registro de balance (temporal): una fila aparte con los tokens
+		# gastados y las fichas que faltaban. La fila "estadio:..." de la
+		# mejora ya salió justo antes, desde la señal estadio_mejorado.
+		if n > 0:
+			_registrar_balance("relleno:%s" % id, 0, "", n, maxf(0.0, coste - fichas_antes))
+		return true
+	if n > 0:
+		tokens += n
+		fichas  = fichas_antes
+		emit_signal("tokens_actualizados", tokens)
+		emit_signal("fichas_actualizadas", fichas)
+	return false
+
+# Mejora un edificio completando con tokens las fichas que falten. Lo llama
+# EstadioTab tras el aviso de confirmación.
+func mejorar_edificio_con_relleno(id: String) -> bool:
+	var coste: int = _coste_edificio(id)
+	if coste < 0:
+		return false
+	return _con_relleno(float(coste), 0, func(): return _mejorar_edificio(id), id)
+
+# Desbloqueo del Entrenador (fichas + 1 token): el relleno cubre solo las
+# fichas; el token del desbloqueo se cobra aparte, como siempre.
+func desbloquear_entrenador_con_relleno() -> bool:
+	if entrenador_desbloqueado or not entrenador_desbloqueable_por_division():
+		return false
+	return _con_relleno(COSTE_FICHAS_DESBLOQUEO_ENTRENADOR, COSTE_TOKEN_DESBLOQUEO_ENTRENADOR, desbloquear_entrenador, "entrenador")
+
 # Overall real del equipo en el terreno de juego: fichajes + bono del
 # Entrenador. Se usa en simulación de partidos e IA de rivales; NO se usa
 # para el precio del Mercado Normal ni el umbral del Mercado Premium (esos
@@ -1637,12 +1664,27 @@ func overall_bruto() -> int:
 func _tope_overall_actual() -> int:
 	return OVERALL_MAXIMO_ABSOLUTO + nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
 
+# Tope de overall_equipo (Mercado) en el ciclo actual: 120 + 8 por Prestigio.
+# Mercado + Entrenador + Entrenamiento suman SIEMPRE el tope total.
+func _tope_overall_equipo_actual() -> int:
+	return OVERALL_MAXIMO_EQUIPO + nivel_prestigio * BONUS_OVR_POR_PRESTIGIO
+
+# Máximo que puede dar el Entrenador (nivel 50 × 0,5 = 25).
+func entrenador_bono_maximo() -> int:
+	return int(NIVEL_MAXIMO_EDIFICIO * ENTRENADOR_BONUS_OVR_POR_NIVEL)
+
+# Lo que queda por cubrir con Entrenamiento para llegar al tope (75). No es un
+# límite real de esa fuente: con más jugadores se puede pasar, y
+# overall_total() lo recorta.
+func entrenamiento_bono_maximo() -> int:
+	return _tope_overall_actual() - _tope_overall_equipo_actual() - entrenador_bono_maximo()
+	
 # ── Avisos de tope (informativos, NO bloquean fichar ni entrenar) ─────────
 # El jugador decide si sigue fichando/entrenando o guarda las fichas para
 # otra cosa; estos avisos solo le explican en qué punto está. El texto vive
 # aquí (y no en cada pestaña) para que Plantilla y Mercado no se desincronicen.
 func mercado_al_maximo() -> bool:
-	return overall_equipo >= OVERALL_MAXIMO_EQUIPO
+	return overall_equipo >= _tope_overall_equipo_actual()
 
 func overall_al_tope() -> bool:
 	return overall_bruto() >= _tope_overall_actual()
@@ -1655,7 +1697,7 @@ func aviso_tope_overall() -> String:
 			return tr("COMUN_AVISO_TOPE_PRESTIGIAR")
 		return tr("COMUN_AVISO_TOPE_FALTA_CAMPEON").format({"division": nombre_division_por_nivel(NIVEL_DIVISION_MAXIMO)})
 	if mercado_al_maximo():
-		return tr("COMUN_AVISO_MERCADO_MAXIMO").format({"max": OVERALL_MAXIMO_EQUIPO})
+		return tr("COMUN_AVISO_MERCADO_MAXIMO").format({"max": _tope_overall_equipo_actual()})
 	return ""
 
 # ─────────────────────────────────────────
@@ -2003,9 +2045,9 @@ func fichar_jugador(indice: int) -> bool:
 	var mejora: int = max(1, int((jugador["overall"] - overall_equipo) / 5.0))
 
 	# Fix venta: guardamos cuanto sube DE VERDAD overall_equipo, que puede
-	# ser menos que "mejora" si ya estamos cerca del tope (OVERALL_MAXIMO_EQUIPO).
+	# ser menos que "mejora" si ya estamos cerca del tope (_tope_overall_equipo_actual()).
 	var overall_antes: int   = overall_equipo
-	overall_equipo           = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + mejora)
+	overall_equipo           = min(_tope_overall_equipo_actual(), overall_equipo + mejora)
 	var mejora_efectiva: int = overall_equipo - overall_antes
 
 	# Bloque 3 — Plantilla-lite: el jugador ya no se descarta tras
@@ -2139,13 +2181,14 @@ func comprar_hueco_extra_premium() -> bool:
 # Crea UN jugador premium (lo que antes hacía el cuerpo del bucle de
 # generar_mercado_premium()). No toca la lista ni el reloj de rotación.
 func _crear_jugador_premium() -> Dictionary:
+	var tope_equipo: int         = _tope_overall_equipo_actual()
 	var diferencia_objetivo: int = randi_range(10, 20)
-	var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, OVERALL_MAXIMO_FUTURO)
+	var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, tope_equipo)
 	var diferencia: int          = overall_jugador - overall_equipo
 
 	if diferencia < 1:
 		diferencia       = 1
-		overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_equipo + diferencia)
+		overall_jugador  = min(tope_equipo, overall_equipo + diferencia)
 
 	# Rareza: se sortea y su bono se suma al overall ANTES de calcular
 	# nada más (mejora y precio ya salen calculados sobre el overall
@@ -2153,7 +2196,7 @@ func _crear_jugador_premium() -> Dictionary:
 	var indice_rareza: int    = _sortear_rareza()
 	var config_rareza: Dictionary = CONFIG_RAREZA[indice_rareza]
 	overall_jugador += config_rareza["bono_overall"]
-	overall_jugador  = min(OVERALL_MAXIMO_FUTURO, overall_jugador)
+	overall_jugador  = min(tope_equipo, overall_jugador)
 
 	var mejora: int         = max(2, int(diferencia / 3.0)) + config_rareza["bono_overall"]
 	var precio_tokens: int  = _calcular_tokens_premium(overall_equipo)
@@ -2187,7 +2230,7 @@ func fichar_jugador_premium(indice: int) -> bool:
 
 	# Fix venta: igual que en fichar_jugador(), guardamos lo que sube de verdad.
 	var overall_antes: int   = overall_equipo
-	overall_equipo           = min(OVERALL_MAXIMO_EQUIPO, overall_equipo + jugador["mejora"])
+	overall_equipo           = min(_tope_overall_equipo_actual(), overall_equipo + jugador["mejora"])
 	var mejora_efectiva: int = overall_equipo - overall_antes
 
 	# NOTA DE DISEÑO: el juego no guarda una plantilla real de jugadores
@@ -2273,12 +2316,21 @@ func entrenar_jugador(indice: int) -> bool:
 # Suma agregada de bono de entrenamiento de TODOS los jugadores de la
 # Plantilla — el sumidero de fichas "infinito": cuantos más jugadores
 # tengas, más entrenamientos puedes seguir comprando.
-func _bono_entrenamiento_total() -> float:
-	var total: float = 0.0
-	for j in plantilla:
-		total += j.get("nivel_entrenamiento", 0) * BONUS_OVR_POR_NIVEL_ENTRENAMIENTO
-	return total
+func decimas_entrenamiento_por_nivel(rareza: String) -> int:
+	return DECIMAS_OVR_POR_NIVEL_ENTRENAMIENTO.get(rareza, 2)
 
+# Bono de overall que aporta UN jugador por su entrenamiento.
+func bono_entrenamiento_jugador(jugador: Dictionary) -> float:
+	var decimas: int = int(jugador.get("nivel_entrenamiento", 0)) * decimas_entrenamiento_por_nivel(jugador.get("rareza", "Normal"))
+	return decimas / 10.0
+
+# Suma agregada del bono de entrenamiento de TODOS los jugadores de la
+# Plantilla — el sumidero de fichas "infinito".
+func _bono_entrenamiento_total() -> float:
+	var decimas: int = 0
+	for j in plantilla:
+		decimas += int(j.get("nivel_entrenamiento", 0)) * decimas_entrenamiento_por_nivel(j.get("rareza", "Normal"))
+	return decimas / 10.0
 # Overall de partida del equipo en el ciclo actual: 45 más el bono inicial
 # por Prestigio (ver prestigiar()). Es el suelo real de overall_equipo.
 func _overall_equipo_base() -> int:
@@ -2359,11 +2411,6 @@ func puede_ver_video() -> bool:
 func segundos_para_siguiente_video() -> int:
 	var ahora: float = Time.get_unix_time_from_system()
 	return max(0, int(VIDEO_COOLDOWN_SEGUNDOS - (ahora - ultimo_video_timestamp)))
-
-# Para mostrar "12/25 vídeos hoy".
-func videos_restantes_hoy() -> int:
-	_verificar_reset_diario_videos()
-	return max(0, VIDEOS_MAXIMOS_DIA - videos_vistos_hoy)
 
 # Segundos que faltan hasta la medianoche del dispositivo (el momento en
 # que _verificar_reset_diario_videos() pone videos_vistos_hoy a 0). Se usa
@@ -2518,9 +2565,15 @@ func _comprobar_logros_racha_copa() -> void:
 # feedback de progreso desde el primer nivel subido, no solo al llegar
 # al tope de un edificio concreto.
 func _suma_niveles_estadio() -> int:
-	return (gradas_norte_nivel + gradas_sur_nivel + gradas_este_nivel + gradas_oeste_nivel
-		+ tienda_nivel + cafeteria_nivel + sala_prensa_nivel
-		+ palco_vip_nivel + academia_nivel + entrenador_nivel)
+	var suma: int = (gradas_norte_nivel + gradas_sur_nivel + gradas_este_nivel + gradas_oeste_nivel
+		+ tienda_nivel + cafeteria_nivel + sala_prensa_nivel)
+	if palco_vip_desbloqueado:
+		suma += palco_vip_nivel
+	if academia_desbloqueada:
+		suma += academia_nivel
+	if entrenador_desbloqueado:
+		suma += entrenador_nivel
+	return suma
 
 # Devuelve las 3 listas (tabla de hitos, disponibles, reclamados) de una
 # categoría a partir de su nombre. Lo usan reclamar_logro() y la UI para
@@ -2785,13 +2838,6 @@ func guardar() -> void:
 		# Bloque 4 — Club
 		"club_nombre":               club_nombre,
 		"nombre_cambiado_gratis":    nombre_cambiado_gratis,
-		# Bloque 4.5 — Personalización de Estadio
-		"estadio_nombre":                   estadio_nombre,
-		"estadio_bandera_indice":           estadio_bandera_indice,
-		"estadio_cesped_indice":            estadio_cesped_indice,
-		"estadio_nombre_cambiado_gratis":   estadio_nombre_cambiado_gratis,
-		"estadio_bandera_cambiada_gratis":  estadio_bandera_cambiada_gratis,
-		"estadio_cesped_cambiado_gratis":   estadio_cesped_cambiado_gratis,
 		"jugadores_fichados_total":  jugadores_fichados_total,
 		"fecha_ultimo_login":        fecha_ultimo_login,
 		"racha_login_actual":        racha_login_actual,
@@ -2923,12 +2969,6 @@ func cargar() -> void:
 	# solo), aquí se sigue leyendo como reclamado = ya pagado, así que no
 	# se vuelve a cobrar dos veces.
 	club_nombre                = datos.get("club_nombre", "Tu Club")
-	estadio_nombre                  = datos.get("estadio_nombre", "Estadio Municipal")
-	estadio_bandera_indice          = datos.get("estadio_bandera_indice", -1)
-	estadio_cesped_indice           = datos.get("estadio_cesped_indice", 0)
-	estadio_nombre_cambiado_gratis  = datos.get("estadio_nombre_cambiado_gratis", false)
-	estadio_bandera_cambiada_gratis = datos.get("estadio_bandera_cambiada_gratis", false)
-	estadio_cesped_cambiado_gratis  = datos.get("estadio_cesped_cambiado_gratis", false)
 	nombre_cambiado_gratis     = datos.get("nombre_cambiado_gratis", false)
 	jugadores_fichados_total   = datos.get("jugadores_fichados_total", 0)
 	fecha_ultimo_login         = datos.get("fecha_ultimo_login", "")
@@ -3035,6 +3075,7 @@ func cargar() -> void:
 	if tiempo_cierre > 0:
 		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_reales: int  = maxi(0, int(ahora - tiempo_cierre))
+		registro_horas_desde_cierre = segundos_reales / 3600.0
 		var segundos_offline: int = int(ahora - tiempo_cierre)
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)

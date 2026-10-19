@@ -36,10 +36,14 @@ var _dialogo_ayuda: AcceptDialog
 # claves MANUAL_* del CSV (así siempre sale en el idioma actual).
 # "divisiones" no tiene texto: es una tabla generada por código en
 # _rellenar_tabla_divisiones().
+# Los títulos de la barra lateral son cortos a propósito: la barra mide
+# 160 px y un título largo la ensancharía a costa del texto.
 const SECCIONES_MANUAL: Array[Dictionary] = [
 	{"id": "divisiones", "titulo": "MANUAL_SECCION_DIVISIONES"},
 	{"id": "prestigio",  "titulo": "MANUAL_SECCION_PRESTIGIO"},
 	{"id": "economia",   "titulo": "MANUAL_SECCION_ECONOMIA"},
+	{"id": "overall",    "titulo": "MANUAL_SECCION_OVERALL"},
+	{"id": "ayudas",     "titulo": "MANUAL_SECCION_AYUDAS"},
 ]
 
 # Párrafos de cada sección, en orden. Se unen con una línea en blanco
@@ -53,6 +57,17 @@ const PARRAFOS_MANUAL: Dictionary = {
 		"MANUAL_ECONOMIA_FICHAS_TITULO", "MANUAL_ECONOMIA_FICHAS_P1", "MANUAL_ECONOMIA_FICHAS_PREMIO",
 		"MANUAL_ECONOMIA_FICHAS_P2",
 		"MANUAL_ECONOMIA_TOKENS_TITULO", "MANUAL_ECONOMIA_TOKENS_P1", "MANUAL_ECONOMIA_TOKENS_P2",
+		"MANUAL_ECONOMIA_TOKENS_P3",
+		"MANUAL_ECONOMIA_RELLENO_TITULO", "MANUAL_ECONOMIA_RELLENO_P1",
+	],
+	"overall": [
+		"MANUAL_OVERALL_TITULO", "MANUAL_OVERALL_P1", "MANUAL_OVERALL_P2",
+		"MANUAL_OVERALL_P3", "MANUAL_OVERALL_P4", "MANUAL_OVERALL_P5",
+	],
+	"ayudas": [
+		"MANUAL_AYUDAS_VIDEOS_TITULO", "MANUAL_AYUDAS_VIDEOS_P1", "MANUAL_AYUDAS_VIDEOS_P2",
+		"MANUAL_AYUDAS_OFFLINE_TITULO", "MANUAL_AYUDAS_OFFLINE_P1",
+		"MANUAL_AYUDAS_BOOST_TITULO", "MANUAL_AYUDAS_BOOST_P1",
 	],
 }
 
@@ -60,6 +75,21 @@ const PARRAFOS_MANUAL: Dictionary = {
 # textos del CSV llevan {tokens_prestigio}, {pct_produccion}...) y se leen
 # de las constantes de GameManager, así que cambiar el balance se refleja
 # solo en el Manual, sin tocar las traducciones.
+# Número decimal para el texto: sin ".0" si es entero y con coma decimal en
+# es y pt_BR (en inglés, punto). Se usa para los bonos de overall (0,5; 0,2...).
+func _dec(valor: float) -> String:
+	if is_equal_approx(valor, roundf(valor)):
+		return str(roundi(valor))
+	var texto: String = "%.1f" % valor
+	if GameManager.idioma_actual() != "en":
+		texto = texto.replace(".", ",")
+	return texto
+
+# OJO: tiene que coincidir con MAX_OFFLINE_SEGUNDOS (8 h), que hoy es una
+# constante LOCAL dentro de GameManager.cargar() y por eso no se puede leer
+# desde aquí. Si algún día se sube a constante de clase, leerla de allí.
+const HORAS_OFFLINE_MANUAL: int = 8
+
 func _numeros_manual() -> Dictionary:
 	return {
 		"tokens_prestigio": GameManager.TOKENS_POR_PRESTIGIO,
@@ -82,6 +112,42 @@ func _numeros_manual() -> Dictionary:
 		"premium_max": GameManager._calcular_tokens_premium(100000),
 		"rotar_min": GameManager.COSTE_ROTACION_TRAMO_4,
 		"rotar_max": GameManager.COSTE_ROTACION_TRAMO_1,
+		# Tokens: nombre del club y relleno con tokens (se recalibra con el
+		# registro: cambiar MINUTOS_POR_TOKEN se refleja solo en el Manual).
+		"coste_nombre": GameManager.COSTE_TOKEN_CAMBIO_NOMBRE,
+		"minutos_token": roundi(GameManager.MINUTOS_POR_TOKEN),
+		# Vídeos, offline y boost.
+		"video_min": roundi(GameManager.VIDEO_RECOMPENSA_MINUTOS),
+		"video_especial_min": roundi(GameManager.VIDEO_ESPECIAL_RECOMPENSA_MINUTOS),
+		"ciclo_especial": GameManager.VIDEOS_POR_CICLO_ESPECIAL,
+		"cooldown_min": roundi(GameManager.VIDEO_COOLDOWN_SEGUNDOS / 60.0),
+		"max_videos": GameManager.VIDEOS_MAXIMOS_DIA,
+		"offline_doble_min": roundi(GameManager.OFFLINE_DOBLE_MINUTOS_MINIMOS),
+		"horas_offline": HORAS_OFFLINE_MANUAL,
+		"boost_mult": roundi(GameManager.BOOST_MULTIPLICADOR),
+		"boost_horas": roundi(GameManager.BOOST_DURACION_SEGUNDOS / 3600.0),
+		# Overall: topes BASE (en el ciclo actual suben BONUS_OVR_POR_PRESTIGIO
+		# por cada Prestigio, y el texto lo explica con {ovr_rivales}).
+		"tope_total": GameManager.OVERALL_MAXIMO_ABSOLUTO,
+		"tope_mercado": GameManager.OVERALL_MAXIMO_EQUIPO,
+		"entrenador_max": GameManager.entrenador_bono_maximo(),
+		"entrenamiento_ref": GameManager.entrenamiento_bono_maximo(),
+		"rotacion_h": roundi(GameManager.ROTACION_MERCADO_SEGUNDOS / 3600.0),
+		"rotacion_premium_h": roundi(GameManager.ROTACION_MERCADO_PREMIUM_SEGUNDOS / 3600.0),
+		# Entrenador.
+		"division_entrenador": GameManager.nombre_division_por_nivel(GameManager.DIVISION_DESBLOQUEO_ENTRENADOR),
+		"nivel_max_edificio": GameManager.NIVEL_MAXIMO_EDIFICIO,
+		"ovr_entrenador": _dec(GameManager.ENTRENADOR_BONUS_OVR_POR_NIVEL),
+		"pct_prod_entrenador": roundi(GameManager.ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL * 100.0),
+		"pct_prod_entrenador_max": roundi(GameManager.ENTRENADOR_BONUS_PRODUCCION_POR_NIVEL * GameManager.NIVEL_MAXIMO_EDIFICIO * 100.0),
+		# Entrenamiento de jugadores, por rareza (décimas por nivel / 10).
+		"nivel_max_entr": GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR,
+		"ovr_normal": _dec(GameManager.decimas_entrenamiento_por_nivel("Normal") / 10.0),
+		"ovr_destacado": _dec(GameManager.decimas_entrenamiento_por_nivel("Destacado") / 10.0),
+		"ovr_estrella": _dec(GameManager.decimas_entrenamiento_por_nivel("Estrella") / 10.0),
+		"max_normal": _dec(GameManager.decimas_entrenamiento_por_nivel("Normal") * GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR / 10.0),
+		"max_destacado": _dec(GameManager.decimas_entrenamiento_por_nivel("Destacado") * GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR / 10.0),
+		"max_estrella": _dec(GameManager.decimas_entrenamiento_por_nivel("Estrella") * GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR / 10.0),
 	}
 
 var _manual_panel: Control
@@ -109,7 +175,7 @@ func _ready() -> void:
 	_construir_manual()
 
 func _on_fichas_actualizadas(cantidad: float) -> void:
-	fichas_label.text = "💵 " + _fmt(cantidad)
+	fichas_label.text = "💵 " + Utilidades.formatear_compacto(cantidad)
 
 func _on_produccion_actualizada(_fps: float) -> void:
 	_actualizar_fps_label()
@@ -319,13 +385,15 @@ func _aplicar_textos_manual() -> void:
 		_manual_botones_seccion[seccion["id"]].text = tr(seccion["titulo"])
 
 # Pestaña de origen -> sección más relacionada. Si la pestaña no tiene
-# una relación clara (Mercado, Estadio, Historial...), se abre por la
-# primera sección (Divisiones), igual que antes de este mapeo.
+# una relación clara (Historial...), se abre por la primera sección
+# (Divisiones), igual que antes de este mapeo.
 const SECCION_MANUAL_POR_ORIGEN: Dictionary = {
 	"liga": "divisiones",
 	"copa": "prestigio",
 	"club": "prestigio",
-	"plantilla": "economia",
+	"mercado": "overall",
+	"plantilla": "overall",
+	"estadio": "economia",
 }
 
 func _on_manual_solicitado(clave_origen: String) -> void:
@@ -450,7 +518,7 @@ func _mostrar_offline_earnings() -> void:
 	dialog.title       = tr("COMUN_OFFLINE_TITULO")
 	dialog.dialog_text = "\n".join([
 	tr("COMUN_OFFLINE_FUERA").format({"tiempo": tiempo_texto}),
-	tr("COMUN_OFFLINE_GANASTE").format({"fichas": _fmt(fichas)}),
+	tr("COMUN_OFFLINE_GANASTE").format({"fichas": Utilidades.formatear_compacto(fichas)}),
 ])
 	dialog.get_label().horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	
@@ -469,10 +537,3 @@ func _mostrar_offline_earnings() -> void:
 	GameManager.offline_segundos_pendientes = 0
 
 # ── Formato de números ─────────────────────────────────────────────────────
-func _fmt(n: float) -> String:
-	if n >= 1_000_000.0:
-		return "%.1fM" % (n / 1_000_000.0)
-	elif n >= 1_000.0:
-		return "%.1fK" % (n / 1_000.0)
-	else:
-		return str(int(n))
