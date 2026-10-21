@@ -175,7 +175,7 @@ func _ready() -> void:
 	_construir_manual()
 
 func _on_fichas_actualizadas(cantidad: float) -> void:
-	fichas_label.text = "💵 " + Utilidades.formatear_compacto(cantidad)
+	fichas_label.text = "💵 " + Utilidades.formatear_numero(cantidad)
 
 func _on_produccion_actualizada(_fps: float) -> void:
 	_actualizar_fps_label()
