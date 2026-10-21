@@ -905,13 +905,16 @@ const HITOS_PARTIDOS: Array = [
 	{"cantidad": 1000, "fichas": 0.0,    "horas": 0.0, "tokens": 3},
 	{"cantidad": 2500, "fichas": 0.0,    "horas": 0.0, "tokens": 8},
 ]
-# Racha de victorias — tabla ampliada del Bloque 4.5 (antes era 3/5/10).
-# Calculado contra la probabilidad real de victoria (tope 90% por
-# partido en simular_partido()): encadenar 50 seguidas es ~0.5% de
-# posibilidades incluso siendo siempre muy superior al rival, de ahí
-# que el hito de celebración (doble premio) esté en el 50 y no antes:
-# es el que de verdad merece la sensación de "logro grandioso". Categoría
-# "importante": escala en tokens desde antes que las secundarias.
+# Racha sin perder (victorias y empates seguidos) — tabla ampliada del
+# Bloque 4.5 (antes era 3/5/10). Desde el 21-oct-2026 el empate NO corta la
+# racha (solo la derrota), y la racha no se reinicia ni al cambiar de
+# temporada ni al prestigiar: antes se reiniciaba cada temporada (5-19
+# partidos de liga), así que los hitos de 20, 50 y 100 eran imposibles.
+# Con empates, la probabilidad de no perder por partido va del 65% (mismo
+# overall que el rival) al 100% (35 puntos o más de ventaja), así que el 50
+# y el 100 exigen un equipo claramente dominante. El hito de celebración
+# (doble premio) sigue en el 50. Categoría "importante": escala en tokens
+# desde antes que las secundarias.
 const HITOS_RACHA_VICTORIAS: Array = [
 	{"cantidad": 5,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 10,  "fichas": 200.0, "horas": 0.0, "tokens": 0},
@@ -1767,7 +1770,8 @@ func prestigiar() -> bool:
 	partidos_perdidos  = 0
 	goles_favor        = 0
 	goles_contra       = 0
-	racha_actual       = 0
+	# racha_actual NO se reinicia aquí: la racha sin perder sigue entre
+	# prestigios y solo la corta una derrota (racha_maxima es de por vida).
 
 	var era_primer_prestigio: bool = nivel_prestigio == 0
 
@@ -1979,7 +1983,7 @@ func nueva_temporada() -> void:
 	goles_favor        = 0
 	goles_contra       = 0
 	temporada          += 1
-	racha_actual       = 0
+	# racha_actual NO se reinicia al empezar temporada (ver HITOS_RACHA_VICTORIAS).
 	_generar_rivales()
 	_generar_calendario_temporada()
 	guardar()
@@ -2729,7 +2733,10 @@ func simular_partido() -> Dictionary:
 		resultado_texto    = "empate"
 		rival["puntos"]    += 1
 		rival["pe"]        += 1
-		racha_actual        = 0
+		# El empate no corta la racha: cuenta como partido sin perder.
+		racha_actual      += 1
+		racha_maxima       = max(racha_maxima, racha_actual)
+		_comprobar_logros_racha()
 	else:
 		goles_visitante   = randi_range(1, 4)
 		goles_local       = randi_range(0, goles_visitante - 1)
