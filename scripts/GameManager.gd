@@ -1989,10 +1989,21 @@ func nueva_temporada() -> void:
 #  MERCADO NORMAL
 # ─────────────────────────────────────────
 func _verificar_rotacion_mercado() -> void:
-	var ahora:        float = Time.get_unix_time_from_system()
-	var transcurrido: float = ahora - tiempo_ultima_rotacion
-	if tiempo_ultima_rotacion == 0.0 or transcurrido >= ROTACION_MERCADO_SEGUNDOS:
+	if tiempo_ultima_rotacion == 0.0:
 		generar_mercado()
+		return
+	var transcurrido: float = Time.get_unix_time_from_system() - tiempo_ultima_rotacion
+	if transcurrido >= ROTACION_MERCADO_SEGUNDOS:
+		# El reloj no se reinicia a "ahora": conserva el ciclo, como si el
+		# mercado hubiera rotado a su hora aunque el juego estuviera cerrado.
+		generar_mercado(_inicio_ciclo_rotacion(transcurrido, ROTACION_MERCADO_SEGUNDOS))
+
+# Devuelve el instante en que empezó el ciclo de rotación actual. Si han
+# pasado varios ciclos completos con el juego cerrado, se descartan y solo
+# cuenta el tiempo sobrante del último (fmod). Ej.: ciclo de 8 h y 10 h
+# transcurridas → el ciclo empezó hace 2 h → quedan 6 h para la siguiente.
+func _inicio_ciclo_rotacion(transcurrido: float, duracion: int) -> float:
+	return Time.get_unix_time_from_system() - fmod(transcurrido, float(duracion))
 
 # Fichas medias que se ganan en una temporada completa jugando en la
 # división indicada: partidos de esa división × ficha media por partido
@@ -2030,7 +2041,9 @@ func _calcular_precio_mercado_normal(overall_jugador: int) -> int:
 
 	return max(10, int(round(precio)))
 
-func generar_mercado() -> void:
+# momento_rotacion: -1 → el reloj empieza ahora (rotación forzada, reset,
+# primera vez). >= 0 → instante en que empezó el ciclo (rotación automática).
+func generar_mercado(momento_rotacion: float = -1.0) -> void:
 	mercado_jugadores.clear()
 	for i in JUGADORES_EN_MERCADO:
 		var overall_jugador: int = randi_range(
@@ -2043,7 +2056,7 @@ func generar_mercado() -> void:
 			"overall": overall_jugador,
 			"precio":  precio
 		})
-	tiempo_ultima_rotacion = Time.get_unix_time_from_system()
+	tiempo_ultima_rotacion = momento_rotacion if momento_rotacion >= 0.0 else Time.get_unix_time_from_system()
 	emit_signal("mercado_actualizado")
 
 func fichar_jugador(indice: int) -> bool:
