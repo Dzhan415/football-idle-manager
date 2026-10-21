@@ -366,6 +366,16 @@ func _sortear_rareza() -> int:
 			return i
 	return CONFIG_RAREZA.size() - 1  # por redondeos, cae aquí como último recurso
 
+# Garantía de Destacado en el Mercado Premium. Si una generación completa
+# del Premium (todos sus huecos, incluido el extra) sale sin ningún Destacado
+# ni Estrella, el contador sube 1. Cuando ya van ROTACIONES_PARA_GARANTIA
+# seguidas así y la siguiente vuelve a salir sin ninguno, se fuerza un
+# Destacado. NO toca CONFIG_RAREZA, así que la probabilidad de Estrella
+# (5%) y los hitos de Ojeador de Estrellas quedan igual.
+const ROTACIONES_PARA_GARANTIA: int = 2
+const INDICE_RAREZA_DESTACADO: int  = 1  # posición de "Destacado" en CONFIG_RAREZA
+var rotaciones_premium_sin_destacado: int = 0
+
 # Claves de traducción de cada rareza. Los identificadores ("Normal",
 # "Destacado", "Estrella") son lo que se guarda en el save y lo que
 # comparan los match, así que NO se traducen: solo se traduce al pintar.
@@ -2148,16 +2158,35 @@ func _calcular_precio_fichas_premium(overall_jugador: int, mejora: int) -> int:
 	return int(round(precio))
 
 func _verificar_rotacion_mercado_premium() -> void:
-	var ahora:        float = Time.get_unix_time_from_system()
-	var transcurrido: float = ahora - tiempo_ultima_rotacion_premium
-	if tiempo_ultima_rotacion_premium == 0.0 or transcurrido >= ROTACION_MERCADO_PREMIUM_SEGUNDOS:
+	if tiempo_ultima_rotacion_premium == 0.0:
 		generar_mercado_premium()
+		return
+	var transcurrido: float = Time.get_unix_time_from_system() - tiempo_ultima_rotacion_premium
+	if transcurrido >= ROTACION_MERCADO_PREMIUM_SEGUNDOS:
+		generar_mercado_premium(_inicio_ciclo_rotacion(transcurrido, ROTACION_MERCADO_PREMIUM_SEGUNDOS))
 
-func generar_mercado_premium() -> void:
+# momento_rotacion: igual que en generar_mercado().
+func generar_mercado_premium(momento_rotacion: float = -1.0) -> void:
 	mercado_premium.clear()
-	for i in jugadores_en_mercado_premium():
-		mercado_premium.append(_crear_jugador_premium())
-	tiempo_ultima_rotacion_premium = Time.get_unix_time_from_system()
+	var total: int = jugadores_en_mercado_premium()
+	var hay_destacado_o_mejor: bool = false
+	for i in total:
+		var jugador: Dictionary = _crear_jugador_premium()
+		if jugador["rareza"] != "Normal":
+			hay_destacado_o_mejor = true
+		mercado_premium.append(jugador)
+
+	# Garantía: contamos el lote entero (los 2-3 huecos), no cada jugador.
+	if hay_destacado_o_mejor:
+		rotaciones_premium_sin_destacado = 0
+	elif total > 0 and rotaciones_premium_sin_destacado >= ROTACIONES_PARA_GARANTIA:
+		# Reemplazamos el último jugador por uno Destacado forzado.
+		mercado_premium[total - 1] = _crear_jugador_premium(INDICE_RAREZA_DESTACADO)
+		rotaciones_premium_sin_destacado = 0
+	else:
+		rotaciones_premium_sin_destacado += 1
+
+	tiempo_ultima_rotacion_premium = momento_rotacion if momento_rotacion >= 0.0 else Time.get_unix_time_from_system()
 	emit_signal("mercado_premium_actualizado")
 
 # Cuántos jugadores genera cada rotación del Premium: 2 de base y 1 más si se
@@ -2180,7 +2209,7 @@ func comprar_hueco_extra_premium() -> bool:
 
 # Crea UN jugador premium (lo que antes hacía el cuerpo del bucle de
 # generar_mercado_premium()). No toca la lista ni el reloj de rotación.
-func _crear_jugador_premium() -> Dictionary:
+func _crear_jugador_premium(rareza_forzada: int = -1) -> Dictionary:
 	var tope_equipo: int         = _tope_overall_equipo_actual()
 	var diferencia_objetivo: int = randi_range(10, 20)
 	var overall_jugador: int     = clamp(overall_equipo + diferencia_objetivo, 0, tope_equipo)
@@ -2193,7 +2222,9 @@ func _crear_jugador_premium() -> Dictionary:
 	# Rareza: se sortea y su bono se suma al overall ANTES de calcular
 	# nada más (mejora y precio ya salen calculados sobre el overall
 	# final, más alto si ha tocado Destacado/Estrella).
-	var indice_rareza: int    = _sortear_rareza()
+	# rareza_forzada = -1 → sorteo normal; >= 0 → índice de CONFIG_RAREZA
+	# (lo usa la garantía de Destacado en generar_mercado_premium()).
+	var indice_rareza: int    = rareza_forzada if rareza_forzada >= 0 else _sortear_rareza()
 	var config_rareza: Dictionary = CONFIG_RAREZA[indice_rareza]
 	overall_jugador += config_rareza["bono_overall"]
 	overall_jugador  = min(tope_equipo, overall_jugador)
@@ -2821,6 +2852,7 @@ func guardar() -> void:
 		"tiempo_ultima_rotacion": tiempo_ultima_rotacion,
 		"tiempo_ultima_rotacion_premium": tiempo_ultima_rotacion_premium,
 		"hueco_extra_premium_comprado": hueco_extra_premium_comprado,
+		"rotaciones_premium_sin_destacado": rotaciones_premium_sin_destacado,
 		"tiempo_cierre": Time.get_unix_time_from_system(),
 		"racha_actual":             racha_actual,
 		"racha_maxima":             racha_maxima,
@@ -2949,6 +2981,7 @@ func cargar() -> void:
 	tiempo_ultima_rotacion          = datos.get("tiempo_ultima_rotacion", 0.0)
 	tiempo_ultima_rotacion_premium  = datos.get("tiempo_ultima_rotacion_premium", 0.0)
 	hueco_extra_premium_comprado    = bool(datos.get("hueco_extra_premium_comprado", false))
+	rotaciones_premium_sin_destacado = int(datos.get("rotaciones_premium_sin_destacado", 0))
 	racha_actual                    = datos.get("racha_actual", 0)
 	racha_maxima                    = datos.get("racha_maxima", 0)
 	ascensos_totales                = datos.get("ascensos_totales", 0)
