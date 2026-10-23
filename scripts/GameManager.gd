@@ -1189,6 +1189,13 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		guardar()
+	# Racha de login: _ready() solo corre al ARRANCAR el proceso. Si el juego
+	# se queda abierto o en segundo plano de un día a otro, ese día no se
+	# contaba y la racha se rompía al siguiente arranque. Al volver a la app
+	# (móvil) o recuperar el foco (PC) se vuelve a comprobar; si ya se contó
+	# hoy, registrar_login_diario() sale sin hacer nada.
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		registrar_login_diario()
 
 
 func recalcular_produccion() -> void:
@@ -1322,9 +1329,18 @@ func registrar_login_diario() -> void:
 	guardar()
 
 
+# "Ayer" se calcula a partir de la fecha LOCAL de hoy (la misma que usa
+# _obtener_fecha_hoy()), no del reloj UTC: si no, entre las 00:00 y las
+# 01:00/02:00 (hora de España) "hoy" y "ayer" salían de husos distintos y la
+# racha se reiniciaba a 1. Se parte del mediodía para que un cambio de hora
+# (día de 23 o 25 horas) no pueda saltarse ni repetir un día.
 func _obtener_fecha_ayer() -> String:
-	var ahora: float = Time.get_unix_time_from_system()
-	var dt = Time.get_datetime_dict_from_unix_time(int(ahora - 86400.0))
+	var h: Dictionary = Time.get_datetime_dict_from_system()
+	var mediodia: int = Time.get_unix_time_from_datetime_dict({
+		"year": h.year, "month": h.month, "day": h.day,
+		"hour": 12, "minute": 0, "second": 0
+	})
+	var dt: Dictionary = Time.get_datetime_dict_from_unix_time(mediodia - 86400)
 	return "%04d-%02d-%02d" % [dt.year, dt.month, dt.day]
 
 
