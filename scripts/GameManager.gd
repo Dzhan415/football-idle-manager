@@ -1702,9 +1702,11 @@ func _tope_overall_equipo_actual() -> int:
 func entrenador_bono_maximo() -> int:
 	return int(NIVEL_MAXIMO_EDIFICIO * ENTRENADOR_BONUS_OVR_POR_NIVEL)
 
-# Lo que queda por cubrir con Entrenamiento para llegar al tope (75). No es un
-# límite real de esa fuente: con más jugadores se puede pasar, y
-# overall_total() lo recorta.
+# Tope de la fuente Entrenamiento (75): lo que queda para llegar al tope total
+# una vez cubiertos el Mercado y el Entrenador. Es un límite REAL: el bono de
+# entrenamiento que cuenta nunca lo supera (ver _bono_entrenamiento_total()).
+# Como el +8 por Prestigio sube solo el tope del Mercado, este valor es
+# siempre 75.
 func entrenamiento_bono_maximo() -> int:
 	return _tope_overall_actual() - _tope_overall_equipo_actual() - entrenador_bono_maximo()
 	
@@ -2389,12 +2391,19 @@ func bono_entrenamiento_jugador(jugador: Dictionary) -> float:
 	return decimas / 10.0
 
 # Suma agregada del bono de entrenamiento de TODOS los jugadores de la
-# Plantilla — el sumidero de fichas "infinito".
-func _bono_entrenamiento_total() -> float:
+# Plantilla, SIN tope. Solo sirve para saber cuánto entrenamiento hay
+# acumulado de verdad; para el overall se usa _bono_entrenamiento_total().
+func _bono_entrenamiento_sin_tope() -> float:
 	var decimas: int = 0
 	for j in plantilla:
 		decimas += int(j.get("nivel_entrenamiento", 0)) * decimas_entrenamiento_por_nivel(j.get("rareza", "Normal"))
 	return decimas / 10.0
+
+# Bono de entrenamiento que CUENTA para el overall: la suma de todos los
+# jugadores, recortada al tope de la fuente (75). Así Mercado + Entrenador +
+# Entrenamiento nunca pasan de sus máximos, ni en el desglose ni en el total.
+func _bono_entrenamiento_total() -> float:
+	return min(_bono_entrenamiento_sin_tope(), float(entrenamiento_bono_maximo()))
 # Overall de partida del equipo en el ciclo actual: 45 más el bono inicial
 # por Prestigio (ver prestigiar()). Es el suelo real de overall_equipo.
 func _overall_equipo_base() -> int:
