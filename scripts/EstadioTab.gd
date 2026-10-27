@@ -223,7 +223,8 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 #  1) Bloqueado por división: todavía no has llegado a Regional III.
 #     Se muestra gris con el requisito, sin ningún botón pulsable.
 #  2) Desbloqueable: ya llegaste a la división, pero no lo has pagado
-#     todavía. Botón "Desbloquear" con coste en fichas + tokens.
+#     todavía. Botón "Desbloquear" con coste en fichas + tokens (la primera
+#     vez en toda la partida; en los ciclos siguientes es gratis).
 #  3) Normal: ya desbloqueado, tarjeta de mejora como cualquier otra.
 func _tarjeta_entrenador() -> void:
 	if GameManager.entrenador_desbloqueado:
@@ -278,19 +279,24 @@ func _tarjeta_entrenador() -> void:
 		var info_hbox = HBoxContainer.new()
 		info_hbox.add_theme_constant_override("separation", 6)
 
+		var es_gratis: bool = GameManager.entrenador_desbloqueo_es_gratis()
 		var info_lbl = Label.new()
-		info_lbl.text = tr("ESTADIO_ENTRENADOR_DESBLOQUEAR_COSTE").format({
-			"fichas": Utilidades.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR),
-			"tokens": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
-		})
+		if es_gratis:
+			info_lbl.text = tr("ESTADIO_ENTRENADOR_DESBLOQUEAR_GRATIS")
+		else:
+			info_lbl.text = tr("ESTADIO_ENTRENADOR_DESBLOQUEAR_COSTE").format({
+				"fichas": Utilidades.formatear_numero(GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR),
+				"tokens": GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+			})
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
-		info_hbox.add_child(_crear_icono_token(Vector2(22, 22)))
+		if not es_gratis:
+			info_hbox.add_child(_crear_icono_token(Vector2(22, 22)))
 
 		vbox.add_child(info_hbox)
 
 		btn.text     = tr("COMUN_DESBLOQUEAR")
-		btn.disabled = not GameManager.puede_pagar_con_relleno(
+		btn.disabled = not es_gratis and not GameManager.puede_pagar_con_relleno(
 			GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR,
 			GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		)
@@ -375,7 +381,7 @@ func _actualizar_boton_entrenador() -> void:
 	elif not GameManager.entrenador_desbloqueable_por_division():
 		btn.disabled = true
 	else:
-		btn.disabled = not GameManager.puede_pagar_con_relleno(
+		btn.disabled = not GameManager.entrenador_desbloqueo_es_gratis() and not GameManager.puede_pagar_con_relleno(
 			GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR,
 			GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		)
@@ -400,6 +406,10 @@ func _on_mejorar(id: String) -> void:
 
 # Igual para el desbloqueo del Entrenador: el total incluye su token de siempre.
 func _on_desbloquear_entrenador() -> void:
+	# Gratis (ya pagado en un ciclo anterior): se desbloquea sin aviso de relleno.
+	if GameManager.entrenador_desbloqueo_es_gratis():
+		GameManager.desbloquear_entrenador()
+		return
 	var coste: float = GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR
 	if GameManager.fichas >= coste:
 		GameManager.desbloquear_entrenador_con_relleno()

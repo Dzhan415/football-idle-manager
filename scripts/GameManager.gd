@@ -156,6 +156,12 @@ const INTERVALO_HITO_TOKENS: int   = 10
 var entrenador_nivel: int          = 1
 var entrenador_desbloqueado: bool  = false
 
+# Se pone a true la primera vez que se paga el desbloqueo (fichas + token) y
+# NO se toca al prestigiar. Con él a true, en los ciclos siguientes el
+# Entrenador se desbloquea GRATIS en cuanto vuelves a llegar a su división
+# (la condición de progreso sigue igual en cada ciclo).
+var entrenador_comprado_alguna_vez: bool = false
+
 const COSTE_BASE_ENTRENADOR: int   = 5000
 const DIVISION_DESBLOQUEO_ENTRENADOR: int   = 4   # Regional III — fin de Provincial
 const COSTE_FICHAS_DESBLOQUEO_ENTRENADOR: float = 2500.0
@@ -1524,25 +1530,35 @@ func mejorar_academia() -> bool:
 func entrenador_desbloqueable_por_division() -> bool:
 	return nivel_division >= DIVISION_DESBLOQUEO_ENTRENADOR
 
+# True si el desbloqueo no cuesta nada (ya se pagó en un ciclo anterior).
+# La UI la usa para mostrar "gratis" en vez del precio.
+func entrenador_desbloqueo_es_gratis() -> bool:
+	return entrenador_comprado_alguna_vez
+
 func desbloquear_entrenador() -> bool:
 	if entrenador_desbloqueado:
 		return false
 	if not entrenador_desbloqueable_por_division():
 		return false
-	if tokens < COSTE_TOKEN_DESBLOQUEO_ENTRENADOR:
-		return false
-	if fichas < COSTE_FICHAS_DESBLOQUEO_ENTRENADOR:
-		return false
 
-	tokens -= COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
-	emit_signal("tokens_actualizados", tokens)
-	if not gastar_fichas(COSTE_FICHAS_DESBLOQUEO_ENTRENADOR):
-		# Rollback de seguridad, igual que en fichar_jugador_premium().
-		tokens += COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+	# Primera vez en toda la partida: se pagan fichas + token. Si ya se pagó
+	# en un ciclo anterior (entrenador_comprado_alguna_vez), es gratis.
+	if not entrenador_desbloqueo_es_gratis():
+		if tokens < COSTE_TOKEN_DESBLOQUEO_ENTRENADOR:
+			return false
+		if fichas < COSTE_FICHAS_DESBLOQUEO_ENTRENADOR:
+			return false
+
+		tokens -= COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		emit_signal("tokens_actualizados", tokens)
-		return false
+		if not gastar_fichas(COSTE_FICHAS_DESBLOQUEO_ENTRENADOR):
+			# Rollback de seguridad, igual que en fichar_jugador_premium().
+			tokens += COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
+			emit_signal("tokens_actualizados", tokens)
+			return false
 
 	entrenador_desbloqueado = true
+	entrenador_comprado_alguna_vez = true
 	recalcular_produccion()
 	emit_signal("overall_actualizado", overall_total())
 	emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
@@ -1664,10 +1680,13 @@ func mejorar_edificio_con_relleno(id: String) -> bool:
 	return _con_relleno(float(coste), 0, func(): return _mejorar_edificio(id), id)
 
 # Desbloqueo del Entrenador (fichas + 1 token): el relleno cubre solo las
-# fichas; el token del desbloqueo se cobra aparte, como siempre.
+# fichas; el token del desbloqueo se cobra aparte, como siempre. Si ya se
+# pagó en un ciclo anterior es gratis y no hay nada que rellenar.
 func desbloquear_entrenador_con_relleno() -> bool:
 	if entrenador_desbloqueado or not entrenador_desbloqueable_por_division():
 		return false
+	if entrenador_desbloqueo_es_gratis():
+		return desbloquear_entrenador()
 	return _con_relleno(COSTE_FICHAS_DESBLOQUEO_ENTRENADOR, COSTE_TOKEN_DESBLOQUEO_ENTRENADOR, desbloquear_entrenador, "entrenador")
 
 # Overall real del equipo en el terreno de juego: fichajes + bono del
@@ -1758,8 +1777,11 @@ func prestigiar() -> bool:
 	# permite prestigiar sin límite sin volver a ganar Primera División I.
 	ha_sido_campeon_max = false
 
-	# Reset de Estadio completo, incluidos los desbloqueos (vuelven a
-	# pedirse desde cero, como si nunca se hubieran pagado)
+	# Reset de los NIVELES del Estadio. Palco VIP y Academia conservan su
+	# desbloqueo (se paga una sola vez en toda la partida). El Entrenador
+	# vuelve a quedar bloqueado porque depende de la división, pero
+	# entrenador_comprado_alguna_vez se conserva: al volver a llegar a su
+	# división se desbloquea gratis.
 	gradas_norte_nivel      = 1
 	gradas_sur_nivel        = 1
 	gradas_este_nivel       = 1
@@ -1770,8 +1792,6 @@ func prestigiar() -> bool:
 	palco_vip_nivel         = 1
 	academia_nivel          = 1
 	entrenador_nivel        = 1
-	palco_vip_desbloqueado  = false
-	academia_desbloqueada   = false
 	entrenador_desbloqueado = false
 
 	# Reset de Plantilla-lite completa (Bloque 3) — así no se arranca
@@ -2884,6 +2904,7 @@ func guardar() -> void:
 		"academia_desbloqueada": academia_desbloqueada,
 		"entrenador_nivel": entrenador_nivel,
 		"entrenador_desbloqueado": entrenador_desbloqueado,
+		"entrenador_comprado_alguna_vez": entrenador_comprado_alguna_vez,
 		"jugadores_normal_fichados_total":    jugadores_normal_fichados_total,
 		"jugadores_destacado_fichados_total": jugadores_destacado_fichados_total,
 		"jugadores_estrella_fichados_total":  jugadores_estrella_fichados_total,
@@ -3007,6 +3028,8 @@ func cargar() -> void:
 	academia_desbloqueada           = datos.get("academia_desbloqueada", false)
 	entrenador_nivel                = datos.get("entrenador_nivel", 1)
 	entrenador_desbloqueado         = datos.get("entrenador_desbloqueado", false)
+	# Partidas antiguas: si ya lo tienes desbloqueado, cuenta como comprado.
+	entrenador_comprado_alguna_vez  = datos.get("entrenador_comprado_alguna_vez", entrenador_desbloqueado)
 	jugadores_normal_fichados_total    = datos.get("jugadores_normal_fichados_total", 0)
 	jugadores_destacado_fichados_total = datos.get("jugadores_destacado_fichados_total", 0)
 	jugadores_estrella_fichados_total  = datos.get("jugadores_estrella_fichados_total", 0)
