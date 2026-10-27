@@ -787,8 +787,8 @@ var ultimo_video_timestamp: float  = 0.0
 var videos_vistos_hoy: int         = 0
 var fecha_ultimo_video_dia: String = ""
 
-const VIDEO_COOLDOWN_SEGUNDOS: int = 5 * 60   # 5 minutos entre vídeo y vídeo
-const VIDEOS_MAXIMOS_DIA: int      = 25       # tope diario de seguridad (AdMob + economía)
+const VIDEO_COOLDOWN_SEGUNDOS: int = 2 * 60   # 2 minutos entre vídeo y vídeo (valor de trabajo: revisar con las pruebas cerradas)
+const VIDEOS_MAXIMOS_DIA: int      = 15       # tope diario de seguridad (AdMob + economía; valor de trabajo: revisar con las pruebas cerradas)
 const VIDEO_RECOMPENSA_MINUTOS: float = 15.0  # cada vídeo da 15 min de producción actual
 
 # Vídeo ESPECIAL: dentro de cada ciclo de VIDEOS_POR_CICLO_ESPECIAL vídeos,
