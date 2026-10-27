@@ -59,6 +59,7 @@ const PARRAFOS_MANUAL: Dictionary = {
 		"MANUAL_ECONOMIA_TOKENS_TITULO", "MANUAL_ECONOMIA_TOKENS_P1", "MANUAL_ECONOMIA_TOKENS_P2",
 		"MANUAL_ECONOMIA_TOKENS_P3",
 		"MANUAL_ECONOMIA_RELLENO_TITULO", "MANUAL_ECONOMIA_RELLENO_P1",
+		"MANUAL_ECONOMIA_LOTES_TITULO", "MANUAL_ECONOMIA_LOTES_P1", "MANUAL_ECONOMIA_LOTES_P2",
 	],
 	"overall": [
 		"MANUAL_OVERALL_TITULO", "MANUAL_OVERALL_P1", "MANUAL_OVERALL_P2",
@@ -116,6 +117,12 @@ func _numeros_manual() -> Dictionary:
 		# registro: cambiar MINUTOS_POR_TOKEN se refleja solo en el Manual).
 		"coste_nombre": GameManager.COSTE_TOKEN_CAMBIO_NOMBRE,
 		"minutos_token": roundi(GameManager.MINUTOS_POR_TOKEN),
+		# Lotes normales de la tienda (horas de producción).
+		"lote_pequeno_h": GameManager.LOTE_PEQUENO_HORAS,
+		"lote_mediano_h": GameManager.LOTE_MEDIANO_HORAS,
+		"lote_mediano_tokens": GameManager.LOTE_MEDIANO_TOKENS,
+		"lote_grande_h": GameManager.LOTE_GRANDE_HORAS,
+		"lote_grande_tokens": GameManager.LOTE_GRANDE_TOKENS,
 		# Vídeos, offline y boost.
 		"video_min": roundi(GameManager.VIDEO_RECOMPENSA_MINUTOS),
 		"video_especial_min": roundi(GameManager.VIDEO_ESPECIAL_RECOMPENSA_MINUTOS),

@@ -834,8 +834,28 @@ var boost_segundos_restantes: int  = 0
 # falta. Precio proporcional a lo que produces: cada token "vale" estos
 # minutos de producción BASE (sin el boost, para que el boost no abarate el
 # relleno). 30 min por token = el mismo ritmo que el Boost ×2 (2 tokens por 1 h
-# de producción extra). Valor inicial: recalibrar con el registro CSV.
+# de producción extra). Calibrado con el registro CSV el 25 oct 2026
+# (Bloque 1, tarea A): se queda en 30.
 const MINUTOS_POR_TOKEN: float = 30.0
+
+# ─────────────────────────────────────────
+#  LOTES DE LA TIENDA — diseño cerrado en el Bloque 1, tarea B
+# ─────────────────────────────────────────
+# De momento solo los lee el Manual (Main.gd). La tienda y la capa de compras
+# llegan en la Fase 5 y tendrán que leer ESTAS mismas constantes.
+# Lote gratis de bienvenida y pack de inicio: cifra fija, una sola vez por partida.
+const LOTE_GRATIS_FICHAS: float     = 5000.0
+const PACK_INICIO_FICHAS: float     = 1000000.0
+const PACK_INICIO_TOKENS: int       = 3
+const PACK_INICIO_ESPERA_HORAS: int = 12   # desde la primera apertura del juego
+# Lotes normales: se miden en horas de producción BASE (sin boost). La tienda
+# NO enseña horas: calcula las fichas al entrar y las muestra redondeadas.
+# El lote pequeño no lleva tokens (los tokens son solo un extra).
+const LOTE_PEQUENO_HORAS: int  = 5
+const LOTE_MEDIANO_HORAS: int  = 15
+const LOTE_MEDIANO_TOKENS: int = 2
+const LOTE_GRANDE_HORAS: int   = 40
+const LOTE_GRANDE_TOKENS: int  = 6
 
 # ─────────────────────────────────────────
 #  LOGROS (Bloque 4) — contadores y tablas
