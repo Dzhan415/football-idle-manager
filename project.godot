@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 GameManager="*uid://bfsasada8tfjk"
 Tutorial="*uid://dsati4uev6xjv"
+Compras="*uid://c8brljxmjgu0x"
 
 [internationalization]
 
