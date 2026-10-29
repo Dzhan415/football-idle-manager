@@ -15,6 +15,7 @@
 [ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
 [ext_resource type="Script" uid="uid://bfi0elfktc2cq" path="res://scripts/CopaTab.gd" id="14_copa1"]
 [ext_resource type="Script" uid="uid://b7ri6awok52aw" path="res://scripts/AjustesTab.gd" id="15_3p2gp"]
+[ext_resource type="Script" uid="uid://b6hgxdcvlj4fx" path="res://scripts/TiendaTab.gd" id="15_cvmbd"]
 
 [sub_resource type="Theme" id="Theme_nxtc6"]
 default_font = ExtResource("2_c01mt")
@@ -208,12 +209,19 @@ visible = false
 layout_mode = 2
 metadata/_tab_index = 6
 
+[node name="Tienda" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1206434484]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("15_cvmbd")
+metadata/_tab_index = 7
+
 [node name="Ajustes" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=17792737]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("15_3p2gp")
-metadata/_tab_index = 7
+metadata/_tab_index = 8
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Ajustes" unique_id=464348420]
 layout_mode = 2

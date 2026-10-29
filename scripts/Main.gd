@@ -10,20 +10,20 @@ const TAMANO_ICONO_TOKEN: Vector2 = Vector2(30, 30)
 
 # ── Tutorial ───────────────────────────────────────────────────────────────
 # Clave del mensaje de cada pestaña, en el MISMO orden que el TabContainer:
-# Club → Mercado → Plantilla → Estadio → Liga → Copa → Historial → Ajustes.
+# Club → Mercado → Plantilla → Estadio → Liga → Copa → Historial → Tienda → Ajustes.
 # "" = esa pestaña no tiene mensaje propio (Ajustes, ahora mismo).
 # Son identificadores (flags del save): NO se traducen.
 # Si algún día cambias el orden de las pestañas, cambia también este array
 # y CLAVES_TITULO_PESTANA.
 const CLAVES_POR_PESTANA: Array[String] = [
-	"club", "mercado", "plantilla", "estadio", "liga", "copa", "historial", ""
+	"club", "mercado", "plantilla", "estadio", "liga", "copa", "historial", "tienda", ""
 ]
 
 # Clave de traducción del título de cada pestaña, MISMO orden que arriba.
 const CLAVES_TITULO_PESTANA: Array[String] = [
 	"COMUN_PESTANA_CLUB", "COMUN_PESTANA_MERCADO", "COMUN_PESTANA_PLANTILLA",
 	"COMUN_PESTANA_ESTADIO", "COMUN_PESTANA_LIGA", "COMUN_PESTANA_COPA",
-	"COMUN_PESTANA_HISTORIAL", "COMUN_PESTANA_AJUSTES",
+	"COMUN_PESTANA_HISTORIAL", "COMUN_PESTANA_TIENDA", "COMUN_PESTANA_AJUSTES",
 ]
 
 var _tabs: TabContainer
@@ -401,6 +401,7 @@ const SECCION_MANUAL_POR_ORIGEN: Dictionary = {
 	"mercado": "overall",
 	"plantilla": "overall",
 	"estadio": "economia",
+	"tienda": "economia",
 }
 
 func _on_manual_solicitado(clave_origen: String) -> void:
@@ -542,5 +543,3 @@ func _mostrar_offline_earnings() -> void:
 	dialog.popup_centered()
 	GameManager.offline_fichas_pendientes   = 0.0
 	GameManager.offline_segundos_pendientes = 0
-
-# ── Formato de números ─────────────────────────────────────────────────────

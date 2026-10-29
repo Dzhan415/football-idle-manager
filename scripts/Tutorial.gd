@@ -32,7 +32,7 @@ var manual_disponible: bool = false
 #   {division} división de la cima, la que hay que ganar para prestigiar
 const CLAVES_TEXTO: Array[String] = [
 	"intro", "club", "mercado", "plantilla", "estadio", "liga", "copa",
-	"historial", "hito_puede_prestigiar", "hito_primer_prestigio",
+	"historial", "tienda", "hito_puede_prestigiar", "hito_primer_prestigio",
 	"hito_entrenador",
 ]
 
