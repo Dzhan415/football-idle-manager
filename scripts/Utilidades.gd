@@ -30,6 +30,38 @@ static func formatear_numero(valor: float) -> String:
 		return "%d" % int(valor)
 
 
+# Formato de la tienda: como formatear_numero pero SIN ceros sobrantes, para
+# que las cifras de los lotes se lean limpias: 3500000 -> "3.5M",
+# 1550 -> "1.55K", 150000 -> "150K". Pensado para cifras ya redondeadas a
+# 3 cifras significativas (ver GameManager.redondear_3_cifras), así que lo
+# que se enseña es exactamente lo que se ingresa.
+static func formatear_lote(valor: float) -> String:
+	var abs_valor: float = absf(valor)
+	var divisor: float = 1.0
+	var sufijo: String = ""
+	if abs_valor >= 1_000_000_000_000.0:
+		divisor = 1_000_000_000_000.0
+		sufijo = "T"
+	elif abs_valor >= 1_000_000_000.0:
+		divisor = 1_000_000_000.0
+		sufijo = "B"
+	elif abs_valor >= 1_000_000.0:
+		divisor = 1_000_000.0
+		sufijo = "M"
+	elif abs_valor >= 1_000.0:
+		divisor = 1_000.0
+		sufijo = "K"
+	else:
+		return "%d" % int(valor)
+	var texto: String = "%.2f" % (valor / divisor)
+	# Quitamos los ceros del final y, si se queda solo el punto, el punto.
+	while texto.ends_with("0"):
+		texto = texto.left(texto.length() - 1)
+	if texto.ends_with("."):
+		texto = texto.left(texto.length() - 1)
+	return texto + sufijo
+
+
 # Formato corto con 1 decimal: 1.5K, 2.4M, 3.1B, 1.2T. Se usa donde el
 # espacio es poco (barra superior de fichas, ventana de ganancias offline,
 # popup de la Liga).

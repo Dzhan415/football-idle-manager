@@ -847,7 +847,7 @@ const MINUTOS_POR_TOKEN: float = 30.0
 const LOTE_GRATIS_FICHAS: float     = 5000.0
 const PACK_INICIO_FICHAS: float     = 1000000.0
 const PACK_INICIO_TOKENS: int       = 3
-const PACK_INICIO_ESPERA_HORAS: int = 12   # desde la primera apertura del juego
+const PACK_INICIO_DURACION_DIAS: int = 4   # el pack está disponible desde la primera apertura y desaparece pasados estos días
 # Lotes normales: se miden en horas de producción BASE (sin boost). La tienda
 # NO enseña horas: calcula las fichas al entrar y las muestra redondeadas.
 # El lote pequeño no lleva tokens (los tokens son solo un extra).
@@ -856,6 +856,209 @@ const LOTE_MEDIANO_HORAS: int  = 15
 const LOTE_MEDIANO_TOKENS: int = 2
 const LOTE_GRANDE_HORAS: int   = 40
 const LOTE_GRANDE_TOKENS: int  = 6
+
+# ─────────────────────────────────────────
+#  TIENDA — estado, productos y ofertas (Fase 5, tarea B)
+# ─────────────────────────────────────────
+# Ids de producto: son los MISMOS que usa Compras.gd (capa de compras) y los
+# que se darán de alta en Google Play Console.
+#   lote_pequeno · lote_mediano · lote_grande · pack_inicio
+#   oferta_presentacion · oferta_ascenso · oferta_prestigio · oferta_hito
+# El lote gratis de bienvenida NO es un producto (no se paga), se reclama
+# con reclamar_lote_gratis().
+
+# Estado que se guarda (ver guardar() y cargar()).
+# fecha_primera_apertura: -1.0 = "todavía no se ha fijado". Se fija en
+# _ready() si la partida es nueva (o si el save no trae este campo).
+var fecha_primera_apertura: float = -1.0
+var lote_gratis_reclamado: bool   = false
+var pack_inicio_comprado: bool    = false
+var oferta_id: String             = ""    # "" = no hay oferta activa
+var oferta_fin_timestamp: float   = 0.0
+var oferta_compras_restantes: int = 0
+var oferta_ultima_fin: float      = 0.0   # cuándo terminó la última (para el descanso)
+var ofertas_usadas: Dictionary    = {}    # claves ya disparadas (cada una solo una vez)
+var oferta_ascenso_max_division: int = 0  # división más alta que ya disparó oferta de ascenso
+
+# La oferta de presentación sale pasado este tiempo desde la primera apertura,
+# para que al empezar el jugador vea primero el regalo y el pack, sin agobios.
+const OFERTA_PRESENTACION_ESPERA_HORAS: int = 12
+
+# Ofertas: tamaño en horas de producción BASE (igual que los lotes) con un
+# extra sobre el lote de referencia. Valores de trabajo, fáciles de tocar.
+const OFERTA_BONUS_PRESENTACION: float = 0.5    # +50 % sobre el lote mediano
+const OFERTA_BONUS_EVENTO: float       = 0.25   # +25 % sobre su lote de referencia
+const OFERTA_DESCANSO_DIAS: int        = 3      # entre el fin de una oferta y la siguiente
+const OFERTAS: Dictionary = {
+	# presentación: 48 h o 3 compras · las de evento: 24 h y 1 compra
+	"oferta_presentacion": {"horas": LOTE_MEDIANO_HORAS * (1.0 + OFERTA_BONUS_PRESENTACION), "tokens": LOTE_MEDIANO_TOKENS, "duracion_horas": 48, "compras": 3},
+	"oferta_ascenso":      {"horas": LOTE_MEDIANO_HORAS * (1.0 + OFERTA_BONUS_EVENTO),       "tokens": LOTE_MEDIANO_TOKENS, "duracion_horas": 24, "compras": 1},
+	"oferta_prestigio":    {"horas": LOTE_GRANDE_HORAS  * (1.0 + OFERTA_BONUS_EVENTO),       "tokens": LOTE_GRANDE_TOKENS,  "duracion_horas": 24, "compras": 1},
+	"oferta_hito":         {"horas": LOTE_PEQUENO_HORAS * (1.0 + OFERTA_BONUS_EVENTO),       "tokens": 0,                   "duracion_horas": 24, "compras": 1},
+}
+
+# Redondea al más cercano dejando 3 cifras significativas: 3612 -> 3610,
+# 1428300 -> 1430000. La tienda enseña esta cifra y se ingresa esta misma.
+static func redondear_3_cifras(valor: float) -> float:
+	if valor <= 0.0:
+		return 0.0
+	var exponente: float = floor(log(valor) / log(10.0))
+	var factor: float = pow(10.0, exponente - 2.0)
+	return roundf(valor / factor) * factor
+
+# Fichas de un lote de "horas" horas de producción base (sin boost), con tu
+# producción de AHORA. La pestaña lo llama al entrar.
+func fichas_de_lote(horas: float) -> float:
+	return redondear_3_cifras(fichas_por_segundo * 3600.0 * horas)
+
+# Qué da un producto ahora mismo: {"fichas": float, "tokens": int}.
+# Vacío si el id no existe.
+func datos_producto(id: String) -> Dictionary:
+	match id:
+		"lote_pequeno":
+			return {"fichas": fichas_de_lote(LOTE_PEQUENO_HORAS), "tokens": 0}
+		"lote_mediano":
+			return {"fichas": fichas_de_lote(LOTE_MEDIANO_HORAS), "tokens": LOTE_MEDIANO_TOKENS}
+		"lote_grande":
+			return {"fichas": fichas_de_lote(LOTE_GRANDE_HORAS), "tokens": LOTE_GRANDE_TOKENS}
+		"pack_inicio":
+			return {"fichas": PACK_INICIO_FICHAS, "tokens": PACK_INICIO_TOKENS}
+	if OFERTAS.has(id):
+		var o: Dictionary = OFERTAS[id]
+		return {"fichas": fichas_de_lote(o["horas"]), "tokens": o["tokens"]}
+	return {}
+
+# ── Lote gratis de bienvenida y pack de inicio ──
+func lote_gratis_disponible() -> bool:
+	return not lote_gratis_reclamado
+
+func reclamar_lote_gratis() -> Dictionary:
+	if lote_gratis_reclamado:
+		return {"exito": false}
+	lote_gratis_reclamado = true
+	añadir_fichas(LOTE_GRATIS_FICHAS)
+	emit_signal("tienda_actualizada")
+	guardar()
+	return {"exito": true, "fichas": LOTE_GRATIS_FICHAS, "tokens": 0}
+
+# El pack de inicio se puede comprar desde la primera apertura y desaparece
+# pasados PACK_INICIO_DURACION_DIAS días (o al comprarlo).
+# Segundos que le quedan antes de desaparecer (0 = ya desapareció).
+func segundos_restantes_pack() -> int:
+	var duracion: float = PACK_INICIO_DURACION_DIAS * 86400.0
+	var transcurrido: float = Time.get_unix_time_from_system() - fecha_primera_apertura
+	return maxi(0, int(ceil(duracion - transcurrido)))
+
+# Se ve (y se puede comprar) mientras no se haya comprado y no haya caducado.
+func pack_inicio_disponible() -> bool:
+	return not pack_inicio_comprado and segundos_restantes_pack() > 0
+
+# ¿Ha pasado ya la espera de la oferta de presentación?
+func _presentacion_lista() -> bool:
+	var espera: float = OFERTA_PRESENTACION_ESPERA_HORAS * 3600.0
+	return Time.get_unix_time_from_system() - fecha_primera_apertura >= espera
+
+# ── Ofertas ──
+# Datos de la oferta activa para pintarla: {} si no hay ninguna, o
+# {"id", "segundos_restantes", "compras_restantes"}.
+func oferta_activa() -> Dictionary:
+	actualizar_ofertas()
+	if oferta_id == "":
+		return {}
+	var restantes: int = maxi(0, int(ceil(oferta_fin_timestamp - Time.get_unix_time_from_system())))
+	return {"id": oferta_id, "segundos_restantes": restantes, "compras_restantes": oferta_compras_restantes}
+
+# Caduca la oferta si ya pasó su hora y, si toca, lanza la de presentación
+# (pasadas OFERTA_PRESENTACION_ESPERA_HORAS desde la primera apertura). Se
+# llama al arrancar y cada vez que se entra en la Tienda.
+func actualizar_ofertas() -> void:
+	if oferta_id != "" and Time.get_unix_time_from_system() >= oferta_fin_timestamp:
+		_cerrar_oferta(oferta_fin_timestamp)
+	if oferta_id == "" and not ofertas_usadas.has("oferta_presentacion") and _presentacion_lista():
+		_activar_oferta("oferta_presentacion", "oferta_presentacion")
+
+# Cierra la oferta actual; "momento" es cuándo terminó (empieza el descanso).
+func _cerrar_oferta(momento: float) -> void:
+	oferta_id                = ""
+	oferta_compras_restantes = 0
+	oferta_ultima_fin        = momento
+	emit_signal("tienda_actualizada")
+
+func _activar_oferta(id: String, clave_usada: String) -> void:
+	var o: Dictionary = OFERTAS[id]
+	oferta_id                = id
+	oferta_fin_timestamp     = Time.get_unix_time_from_system() + o["duracion_horas"] * 3600.0
+	oferta_compras_restantes = o["compras"]
+	ofertas_usadas[clave_usada] = true
+	emit_signal("tienda_actualizada")
+
+# Oferta por evento: solo sale si no hay otra activa, ha pasado el descanso,
+# la de presentación ya salió y esta clave no se había usado. Si no se cumple
+# algo, el evento se pierde (no se guarda en cola).
+func _intentar_oferta_evento(id: String, clave_usada: String) -> bool:
+	actualizar_ofertas()
+	if oferta_id != "" or ofertas_usadas.has(clave_usada):
+		return false
+	if not ofertas_usadas.has("oferta_presentacion"):
+		return false
+	if Time.get_unix_time_from_system() < oferta_ultima_fin + OFERTA_DESCANSO_DIAS * 86400.0:
+		return false
+	_activar_oferta(id, clave_usada)
+	return true
+
+func _on_temporada_para_ofertas(_posicion: int, _total: int, _fichas_bonus: float, _tokens_ganados: int, resultado: String) -> void:
+	# "campeon" = has ascendido. Solo cuenta si llegas a una división más alta
+	# que cualquiera que ya haya dado oferta (así no sale por subir y bajar).
+	if resultado == "campeon" and nivel_division > oferta_ascenso_max_division:
+		if _intentar_oferta_evento("oferta_ascenso", "oferta_ascenso:%d" % nivel_division):
+			oferta_ascenso_max_division = nivel_division
+
+func _on_prestigio_para_ofertas(nuevo_nivel: int) -> void:
+	if nuevo_nivel == 1:
+		_intentar_oferta_evento("oferta_prestigio", "oferta_prestigio")
+
+# Una oferta de hito por edificio como máximo (la primera vez que alcanza hito).
+func _on_hito_para_ofertas(edificio: String, _nivel: int, _tokens: int) -> void:
+	_intentar_oferta_evento("oferta_hito", "oferta_hito:%s" % edificio)
+
+# ── Compra y entrega ──
+# ¿Se puede comprar este producto ahora mismo? (Compras.gd lo comprueba
+# antes de cobrar nada.)
+func producto_disponible(id: String) -> bool:
+	match id:
+		"lote_pequeno", "lote_mediano", "lote_grande":
+			return true
+		"pack_inicio":
+			return pack_inicio_disponible()
+	if OFERTAS.has(id):
+		actualizar_ofertas()
+		return oferta_id == id and oferta_compras_restantes > 0
+	return false
+
+# Entrega un producto YA PAGADO. Devuelve {"exito": bool, "fichas": float,
+# "tokens": int}. Solo la llama Compras.gd.
+func conceder_producto(id: String) -> Dictionary:
+	if not producto_disponible(id):
+		return {"exito": false}
+	var datos: Dictionary = datos_producto(id)
+	var fichas_dadas: float = datos["fichas"]
+	var tokens_dados: int   = datos["tokens"]
+
+	añadir_fichas(fichas_dadas)
+	if tokens_dados > 0:
+		tokens += tokens_dados
+		emit_signal("tokens_actualizados", tokens)
+
+	if id == "pack_inicio":
+		pack_inicio_comprado = true
+	elif OFERTAS.has(id):
+		oferta_compras_restantes -= 1
+		if oferta_compras_restantes <= 0:
+			_cerrar_oferta(Time.get_unix_time_from_system())
+
+	emit_signal("tienda_actualizada")
+	guardar()
+	return {"exito": true, "fichas": fichas_dadas, "tokens": tokens_dados}
 
 # ─────────────────────────────────────────
 #  LOGROS (Bloque 4) — contadores y tablas
@@ -1085,6 +1288,9 @@ signal temporada_finalizada(posicion: int, total: int, fichas_bonus: float, toke
 # esperar a que se juegue el primer partido de Liga.
 signal temporada_iniciada
 signal prestigio_realizado(nuevo_nivel_prestigio: int)
+# Fase 5 — Tienda: cambió algo que la pestaña Tienda tiene que repintar
+# (oferta nueva o caducada, lote gratis reclamado, pack comprado...).
+signal tienda_actualizada
 
 # Señales del sistema de Club / Logros
 signal club_nombre_actualizado(nuevo_nombre: String)
@@ -1193,6 +1399,9 @@ func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "
 # ─────────────────────────────────────────
 func _ready() -> void:
 	cargar()
+	# Partida nueva (no había save): la primera apertura es ahora.
+	if fecha_primera_apertura < 0.0:
+		fecha_primera_apertura = Time.get_unix_time_from_system()
 	aplicar_idioma()
 	if rivales.is_empty():
 		_generar_rivales()
@@ -1208,6 +1417,11 @@ func _ready() -> void:
 	# dejan una línea; y una más cada vez que se abre el juego.
 	estadio_mejorado.connect(func(edificio, nivel): _registrar_balance("estadio:%s:%d" % [edificio, nivel]))
 	prestigio_realizado.connect(func(_n): _registrar_balance("prestigio"))
+	# Fase 5 — Tienda: disparadores de ofertas por evento y arranque de ofertas.
+	temporada_finalizada.connect(_on_temporada_para_ofertas)
+	prestigio_realizado.connect(_on_prestigio_para_ofertas)
+	hito_edificio_alcanzado.connect(_on_hito_para_ofertas)
+	actualizar_ofertas()
 	_migrar_cabecera_registro()
 	_registrar_balance("inicio_sesion", 0, "", -1, -1.0, registro_horas_desde_cierre)
 
@@ -3015,6 +3229,16 @@ func guardar() -> void:
 		"copa_goles_favor_totales":     copa_goles_favor_totales,
 		"copa_goles_contra_totales":    copa_goles_contra_totales,
 		"copa_historial_temporada":     copa_historial_temporada,
+		# Fase 5 — Tienda
+		"fecha_primera_apertura":     fecha_primera_apertura,
+		"lote_gratis_reclamado":      lote_gratis_reclamado,
+		"pack_inicio_comprado":       pack_inicio_comprado,
+		"oferta_id":                  oferta_id,
+		"oferta_fin_timestamp":       oferta_fin_timestamp,
+		"oferta_compras_restantes":   oferta_compras_restantes,
+		"oferta_ultima_fin":          oferta_ultima_fin,
+		"ofertas_usadas":             ofertas_usadas,
+		"oferta_ascenso_max_division": oferta_ascenso_max_division,
 	}
 	var archivo = FileAccess.open(RUTA_GUARDADO, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(datos))
@@ -3173,6 +3397,18 @@ func cargar() -> void:
 	copa_goles_favor_totales     = datos.get("copa_goles_favor_totales", 0)
 	copa_goles_contra_totales    = datos.get("copa_goles_contra_totales", 0)
 	copa_historial_temporada     = datos.get("copa_historial_temporada", [])
+
+	# Fase 5 — Tienda. Si el save no trae fecha de primera apertura, queda en
+	# -1.0 y _ready() la fija a "ahora" (se trata como partida nueva).
+	fecha_primera_apertura      = float(datos.get("fecha_primera_apertura", -1.0))
+	lote_gratis_reclamado       = datos.get("lote_gratis_reclamado", false)
+	pack_inicio_comprado        = datos.get("pack_inicio_comprado", false)
+	oferta_id                   = datos.get("oferta_id", "")
+	oferta_fin_timestamp        = float(datos.get("oferta_fin_timestamp", 0.0))
+	oferta_compras_restantes    = int(datos.get("oferta_compras_restantes", 0))
+	oferta_ultima_fin           = float(datos.get("oferta_ultima_fin", 0.0))
+	ofertas_usadas              = datos.get("ofertas_usadas", {})
+	oferta_ascenso_max_division = int(datos.get("oferta_ascenso_max_division", 0))
 
 	for r in rivales:
 		if not r.has("pg"): r["pg"] = 0
