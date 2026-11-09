@@ -1429,6 +1429,13 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		guardar()
+	# Android: al pasar a segundo plano se guarda YA. WM_CLOSE_REQUEST no está
+	# garantizado cuando el sistema cierra la app (o la quitas de recientes), y
+	# sin esto solo te salvaba el autosave de 30 s. Además deja tiempo_cierre
+	# justo en el momento de irte, que es de donde parte el cálculo offline si
+	# Android acaba matando el proceso.
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		guardar()
 	# Racha de login: _ready() solo corre al ARRANCAR el proceso. Si el juego
 	# se queda abierto o en segundo plano de un día a otro, ese día no se
 	# contaba y la racha se rompía al siguiente arranque. Al volver a la app
@@ -1436,6 +1443,7 @@ func _notification(what: int) -> void:
 	# hoy, registrar_login_diario() sale sin hacer nada.
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		registrar_login_diario()
+		acreditar_ausencia()
 
 
 func recalcular_produccion() -> void:
@@ -1487,7 +1495,48 @@ func _iniciar_idle_timer() -> void:
 	add_child(autosave_timer)
 
 
+# Momento (unix) del último tick de producción. Sirve para detectar que el
+# juego ha estado congelado en segundo plano (ver acreditar_ausencia()).
+var _ultimo_tick_unix: float = 0.0
+
+# Una ausencia menor que esto se considera normal (mismo umbral que cargar()).
+const UMBRAL_AUSENCIA_SEGUNDOS: int = 60
+
+
+# Si el móvil deja la app en segundo plano SIN matarla, el Timer de 1 s se
+# detiene y, al volver, esas horas se perdían: cargar() solo se ejecuta al
+# arrancar el proceso. Aquí se acreditan con la MISMA regla que cargar()
+# (producción actual, tope de 8 h, boost solo durante los segundos que le
+# quedaban). Si el proceso hubiera seguido corriendo, el último tick sería
+# reciente, la diferencia pequeña y no se acredita nada (no hay doble cobro).
+func acreditar_ausencia() -> void:
+	if _ultimo_tick_unix <= 0.0:
+		return
+	var ahora: float = Time.get_unix_time_from_system()
+	var segundos_reales: int = maxi(0, int(ahora - _ultimo_tick_unix))
+	if segundos_reales <= UMBRAL_AUSENCIA_SEGUNDOS:
+		return
+	const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600  # igual que en cargar()
+	var segundos_offline: int = mini(segundos_reales, MAX_OFFLINE_SEGUNDOS)
+	recalcular_produccion()
+	var fichas_offline: float = fichas_por_segundo * segundos_offline
+	if boost_segundos_restantes > 0:
+		var segundos_con_boost: int = mini(boost_segundos_restantes, segundos_offline)
+		fichas_offline += fichas_por_segundo * segundos_con_boost * (BOOST_MULTIPLICADOR - 1.0)
+	_ultimo_tick_unix = ahora
+	añadir_fichas(fichas_offline)
+	offline_fichas_pendientes   = fichas_offline
+	offline_segundos_pendientes = segundos_offline
+	# El boost gasta el tiempo real que el juego estuvo parado.
+	if boost_segundos_restantes > 0:
+		boost_segundos_restantes = maxi(0, boost_segundos_restantes - segundos_reales)
+		emit_signal("boost_actualizado")
+	guardar()
+	emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
+
+
 func _on_idle_tick() -> void:
+	_ultimo_tick_unix = Time.get_unix_time_from_system()
 	var multiplicador: float = 1.0
 	if boost_segundos_restantes > 0:
 		multiplicador = BOOST_MULTIPLICADOR
