@@ -4,18 +4,15 @@ extends PanelContainer
 # ─────────────────────────────────────────
 #  ESTILO (mismos colores/fuentes que el resto del juego)
 # ─────────────────────────────────────────
-const COLOR_VERDE        := Color("#1A7A3C")
-const COLOR_VERDE_OSCURO  := Color("#0F4A24")
-const COLOR_BLANCO        := Color("#FFFFFF")
-const COLOR_DORADO        := Color("#F4C430")
-
-const FUENTE_TITULO := preload("res://assets/fonts/Oswald-Bold.ttf")
-
-const MARGEN_LATERAL: int = 18
-const MARGEN_VERTICAL: int = 12
+# Los colores, fuentes y tamaños viven ahora en Ui.gd (compartidos con el
+# resto de pestañas). Se dejan estos alias para no tocar todo el archivo.
+const COLOR_VERDE         := Ui.COLOR_VERDE
+const COLOR_VERDE_OSCURO  := Ui.COLOR_VERDE_OSCURO
+const COLOR_BLANCO        := Ui.COLOR_BLANCO
+const COLOR_DORADO        := Ui.COLOR_DORADO
 
 # Ancho máximo (px) del icono de token dentro de los botones.
-const TAMANO_ICONO_BOTON: int = 24
+const TAMANO_ICONO_BOTON: int = Ui.ICONO_TOKEN_PEQUENO
 
 # Referencias a nodos que necesitamos actualizar después de construir la UI
 var nombre_label: Label
@@ -34,6 +31,13 @@ var timer_boost: Timer
 var banner_reclamar: Label
 var logros_container: VBoxContainer
 
+# La lista de logros (~50 filas, ~350 nodos) es lo más caro de esta pestaña.
+# Solo se reconstruye cuando la pestaña se ve; si algo cambia mientras está
+# oculta, se anota aquí y se hace al volver a mostrarla. Además, varias
+# señales en el mismo frame se juntan en una sola reconstrucción.
+var _logros_pendientes: bool = false
+var _logros_diferido: bool = false
+
 var legado_nivel_label: Label
 var legado_stats_label: Label
 var btn_prestigiar: Button
@@ -41,6 +45,7 @@ var btn_prestigiar: Button
 
 func _ready() -> void:
 	_construir_ui()
+	visibility_changed.connect(_on_visibilidad_cambiada)
 
 	# Señales de GameManager que hacen que la pantalla se actualice sola.
 	# Se conectan UNA sola vez aquí (no dentro de _construir_ui()), porque
@@ -74,25 +79,8 @@ func _construir_ui() -> void:
 	for hijo in get_children():
 		hijo.queue_free()
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical   = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
-
-	# Margen lateral: sin esto, el contenido tocaba el borde de la
-	# pantalla porque el ScrollContainer no aplica ningún margen propio.
-	var margen := MarginContainer.new()
-	margen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margen.add_theme_constant_override("margin_left", MARGEN_LATERAL)
-	margen.add_theme_constant_override("margin_right", MARGEN_LATERAL)
-	margen.add_theme_constant_override("margin_top", MARGEN_VERTICAL)
-	margen.add_theme_constant_override("margin_bottom", MARGEN_VERTICAL)
-	scroll.add_child(margen)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 18)
-	margen.add_child(vbox)
+	# ScrollContainer > margen > VBox (patrón compartido: ver Ui.gd).
+	var vbox: VBoxContainer = Ui.crear_pantalla_scroll(self, 16)
 
 	# La antigua sección "Personalización del estadio" (nombre, bandera y
 	# césped) se ha retirado de esta pestaña: no se usaba. Los datos y las
@@ -109,10 +97,11 @@ func _construir_ui() -> void:
 	_construir_legado_club(vbox)
 	_construir_separador(vbox)
 
-	var titulo_logros := _crear_label(tr("CLUB_LOGROS_TITULO"), 22, COLOR_DORADO, true)
+	var titulo_logros := _crear_label(tr("CLUB_LOGROS_TITULO"), Ui.FUENTE_TITULO, COLOR_DORADO, true)
 	vbox.add_child(titulo_logros)
 
-	banner_reclamar = _crear_label("", 14, COLOR_DORADO, false)
+	banner_reclamar = _crear_label("", Ui.FUENTE_PEQUENA, COLOR_DORADO, false)
+	banner_reclamar.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(banner_reclamar)
 
 	logros_container = VBoxContainer.new()
@@ -140,7 +129,7 @@ func _construir_cabecera(parent: VBoxContainer) -> void:
 
 	# nombre_club_mostrado() devuelve el nombre que puso el jugador, o el
 	# "Tu Club" traducido si todavía no lo ha cambiado nunca.
-	nombre_label = _crear_label(GameManager.nombre_club_mostrado(), 24, COLOR_BLANCO, true)
+	nombre_label = _crear_label(GameManager.nombre_club_mostrado(), Ui.FUENTE_TITULO_GRANDE, COLOR_BLANCO, true)
 	nombre_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	contenedor.add_child(nombre_label)
 
@@ -169,9 +158,8 @@ func _actualizar_textos_botones() -> void:
 # igual que un botón normal con icono. Sustituye al emoji 🪙 que llevaba
 # el texto antes.
 func _marcar_boton_con_token(boton: Button) -> void:
-	const RUTA_TOKEN: String = "res://assets/images/coin_gold.png"
-	if ResourceLoader.exists(RUTA_TOKEN):
-		boton.icon = load(RUTA_TOKEN)
+	if ResourceLoader.exists(Ui.RUTA_TOKEN):
+		boton.icon = load(Ui.RUTA_TOKEN)
 		boton.expand_icon = false
 		# Limita el ancho del icono (el alto se ajusta solo al mantener la
 		# proporción). Sin esto sale a su tamaño original, demasiado grande.
@@ -185,7 +173,7 @@ func _abrir_dialogo_nombre() -> void:
 	var line_edit := LineEdit.new()
 	line_edit.text = GameManager.nombre_club_mostrado()
 	line_edit.max_length = 24
-	line_edit.custom_minimum_size = Vector2(260, 0)
+	line_edit.custom_minimum_size = Vector2(300, 0)
 	dialogo.add_child(line_edit)
 
 	dialogo.get_ok_button().text = tr("COMUN_GUARDAR")
@@ -206,7 +194,8 @@ func _on_club_nombre_actualizado(_nuevo_nombre: String) -> void:
 #  RACHA DE LOGIN
 # ─────────────────────────────────────────
 func _construir_racha_login(parent: VBoxContainer) -> void:
-	racha_login_label = _crear_label("", 16, COLOR_BLANCO, false)
+	racha_login_label = _crear_label("", Ui.FUENTE_CUERPO, COLOR_BLANCO, false)
+	racha_login_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	racha_login_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(racha_login_label)
 	_actualizar_racha_login_label()
@@ -230,17 +219,16 @@ func _on_racha_login_actualizada(_actual: int, _maxima: int) -> void:
 #  VÍDEO RECOMPENSADO
 # ─────────────────────────────────────────
 func _construir_seccion_video(parent: VBoxContainer) -> void:
-	video_progreso_label = _crear_label("", 16, COLOR_BLANCO, false)
+	video_progreso_label = _crear_label("", Ui.FUENTE_CUERPO, COLOR_BLANCO, false)
 	video_progreso_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(video_progreso_label)
 
-	video_especial_label = _crear_label("", 14, COLOR_DORADO, false)
+	video_especial_label = _crear_label("", Ui.FUENTE_PEQUENA, COLOR_DORADO, false)
 	video_especial_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	video_especial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(video_especial_label)
 
 	btn_ver_video = Button.new()
-	btn_ver_video.custom_minimum_size = Vector2(0, 44)
 	btn_ver_video.pressed.connect(_on_pulsar_ver_video)
 	parent.add_child(btn_ver_video)
 
@@ -315,13 +303,12 @@ func _on_video_visto(_fichas_ganadas: float) -> void:
 #  BOOST ×2 DE PRODUCCIÓN (Fase 5)
 # ─────────────────────────────────────────
 func _construir_seccion_boost(parent: VBoxContainer) -> void:
-	boost_info_label = _crear_label(tr("CLUB_BOOST_INFO"), 14, COLOR_BLANCO, false)
+	boost_info_label = _crear_label(tr("CLUB_BOOST_INFO"), Ui.FUENTE_PEQUENA, Ui.COLOR_TEXTO_SUAVE, false)
 	boost_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boost_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(boost_info_label)
 
 	btn_boost = Button.new()
-	btn_boost.custom_minimum_size = Vector2(0, 44)
 	btn_boost.pressed.connect(_on_pulsar_boost)
 	parent.add_child(btn_boost)
 
@@ -357,10 +344,11 @@ func _on_pulsar_boost() -> void:
 #  LEGADO DEL CLUB (Prestigio — Bloque 2)
 # ─────────────────────────────────────────
 func _construir_legado_club(parent: VBoxContainer) -> void:
-	var titulo := _crear_label(tr("CLUB_LEGADO_TITULO"), 22, COLOR_DORADO, true)
+	var titulo := _crear_label(tr("CLUB_LEGADO_TITULO"), Ui.FUENTE_TITULO, COLOR_DORADO, true)
 	parent.add_child(titulo)
 
-	legado_nivel_label = _crear_label("", 16, COLOR_BLANCO, false)
+	legado_nivel_label = _crear_label("", Ui.FUENTE_CUERPO, COLOR_BLANCO, false)
+	legado_nivel_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(legado_nivel_label)
 
 	# NOTA: aquí antes había una línea con trofeos/ascensos/temporada,
@@ -368,12 +356,11 @@ func _construir_legado_club(parent: VBoxContainer) -> void:
 	# muestra con más detalle: descensos, mejor división, racha máxima...).
 	# Se sustituye por un puntero corto en vez de mantener el mismo dato
 	# en dos sitios que se puedan desincronizar entre sí.
-	legado_stats_label = _crear_label(tr("CLUB_LEGADO_PUNTERO_HISTORIAL"), 13, Color(1, 1, 1, 0.6), false)
+	legado_stats_label = _crear_label(tr("CLUB_LEGADO_PUNTERO_HISTORIAL"), Ui.FUENTE_PEQUENA, Ui.COLOR_TEXTO_SUAVE, false)
 	legado_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	parent.add_child(legado_stats_label)
 
 	btn_prestigiar = Button.new()
-	btn_prestigiar.custom_minimum_size = Vector2(0, 44)
 	btn_prestigiar.pressed.connect(_abrir_dialogo_prestigio)
 	parent.add_child(btn_prestigiar)
 
@@ -414,6 +401,9 @@ func _abrir_dialogo_prestigio() -> void:
 		tr("CLUB_PRESTIGIO_IRREVERSIBLE")
 	]
 	dialogo.get_ok_button().text = tr("CLUB_PRESTIGIO_OK")
+	# Texto en líneas y ancho según la pantalla: sin esto el popup se ensanchaba
+	# más que el móvil y el botón de confirmar quedaba fuera de pantalla.
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
 	dialogo.confirmed.connect(func():
 		GameManager.prestigiar()
 	)
@@ -440,9 +430,30 @@ func _actualizar_banner_reclamar() -> void:
 
 
 func _refrescar_logros() -> void:
+	# El aviso de "logros por reclamar" es barato: se actualiza siempre.
 	_actualizar_banner_reclamar()
+	if not is_visible_in_tree():
+		_logros_pendientes = true
+		return
+	_logros_pendientes = false
+	if _logros_diferido:
+		return
+	_logros_diferido = true
+	_reconstruir_logros.call_deferred()
+
+
+func _on_visibilidad_cambiada() -> void:
+	if is_visible_in_tree() and _logros_pendientes:
+		_refrescar_logros()
+
+
+func _reconstruir_logros() -> void:
+	_logros_diferido = false
+	if not is_instance_valid(logros_container):
+		return
 
 	for hijo in logros_container.get_children():
+		logros_container.remove_child(hijo)
 		hijo.queue_free()
 
 	# "categoria" tiene que coincidir con las claves que entiende
@@ -503,11 +514,11 @@ func _refrescar_logros() -> void:
 	]
 
 	for categoria_grupo in categorias:
-		var titulo_cat := _crear_label(categoria_grupo["nombre"], 18, COLOR_DORADO, true)
+		var titulo_cat := _crear_label(categoria_grupo["nombre"], Ui.FUENTE_SUBTITULO, COLOR_DORADO, true)
 		logros_container.add_child(titulo_cat)
 
 		for sub in categoria_grupo["subs"]:
-			var titulo_sub := _crear_label(sub["titulo"], 15, COLOR_BLANCO, false)
+			var titulo_sub := _crear_label(sub["titulo"], Ui.FUENTE_CUERPO, COLOR_BLANCO, false)
 			logros_container.add_child(titulo_sub)
 
 			for i in sub["hitos"].size():
@@ -519,76 +530,68 @@ func _refrescar_logros() -> void:
 
 
 func _crear_fila_logro(categoria: String, indice: int, hito: Dictionary, actual: int, disponible: bool, reclamado: bool, unidad: String) -> Control:
-	var fila := HBoxContainer.new()
+	# Dos líneas (antes todo iba en una y la fila "0/300 ascensos", con premio
+	# doble, desplazaba la barra):
+	#   [ 3/10 ascensos ........ +5K 💵 +2 🪙  [Reclamar] ]
+	#   [ ████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ]
+	var fila := VBoxContainer.new()
 	fila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fila.add_theme_constant_override("separation", 10)
+	fila.add_theme_constant_override("separation", 6)
 
-	# La barra de progreso se expande para ocupar todo el espacio libre
-	# de la fila; el resto de elementos tienen ancho fijo, así que la
-	# barra es la que "respira" según el ancho de pantalla.
+	var linea := HBoxContainer.new()
+	linea.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	linea.add_theme_constant_override("separation", 10)
+	fila.add_child(linea)
+
+	# "3/10 ascensos": números + unidad ya traducida (la unidad llega
+	# traducida desde _reconstruir_logros()).
+	var texto_progreso := "%d/%d %s" % [min(actual, hito["cantidad"]), hito["cantidad"], unidad]
+	var label_progreso := _crear_label(texto_progreso, Ui.FUENTE_PEQUENA, COLOR_BLANCO, false)
+	label_progreso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_progreso.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label_progreso.clip_text = true
+	label_progreso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	linea.add_child(label_progreso)
+
+	var premio_hbox := HBoxContainer.new()
+	premio_hbox.add_theme_constant_override("separation", 4)
+	premio_hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var label_premio := _crear_label(_texto_premio(hito), Ui.FUENTE_PEQUENA, COLOR_DORADO if reclamado else COLOR_BLANCO, false)
+	premio_hbox.add_child(label_premio)
+	if hito.get("tokens", 0) > 0:
+		premio_hbox.add_child(_crear_icono_token_logro())
+	linea.add_child(premio_hbox)
+
+	# Tres estados: bloqueado (nada), disponible (botón), reclamado (check).
+	if reclamado:
+		var check := _crear_label("✅", Ui.FUENTE_CUERPO, COLOR_DORADO, false)
+		check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		linea.add_child(check)
+	elif disponible:
+		var boton := Button.new()
+		boton.theme_type_variation = &"BotonCompacto"
+		boton.text = tr("CLUB_BOTON_RECLAMAR")
+		boton.pressed.connect(func():
+			GameManager.reclamar_logro(categoria, indice)
+		)
+		linea.add_child(boton)
+
 	var barra := ProgressBar.new()
 	barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	barra.min_value = 0
 	barra.max_value = hito["cantidad"]
 	barra.value      = min(actual, hito["cantidad"])
 	barra.show_percentage = false
-	barra.custom_minimum_size = Vector2(60, 18)
+	barra.custom_minimum_size = Vector2(0, 14)
 
-	var fondo := StyleBoxFlat.new()
-	fondo.bg_color = COLOR_VERDE_OSCURO
-	fondo.corner_radius_top_left     = 6
-	fondo.corner_radius_top_right    = 6
-	fondo.corner_radius_bottom_left  = 6
-	fondo.corner_radius_bottom_right = 6
 	# Borde sutil: sin esto, el fondo de la barra (verde muy oscuro) se
 	# confunde con el fondo de la pantalla, y una barra casi vacía parece
 	# que "no está ahí" en vez de "le falta por rellenar".
-	fondo.border_width_left   = 1
-	fondo.border_width_right  = 1
-	fondo.border_width_top    = 1
-	fondo.border_width_bottom = 1
-	fondo.border_color = COLOR_VERDE
-
-	var relleno := StyleBoxFlat.new()
-	relleno.bg_color = COLOR_DORADO if reclamado else COLOR_VERDE
-	relleno.corner_radius_top_left     = 6
-	relleno.corner_radius_top_right    = 6
-	relleno.corner_radius_bottom_left  = 6
-	relleno.corner_radius_bottom_right = 6
-
+	var fondo := Ui.crear_estilo(Color(0.02, 0.09, 0.05, 0.9), 7, Ui.COLOR_VERDE_CLARO, 1)
+	var relleno := Ui.crear_estilo(COLOR_DORADO if reclamado else Ui.COLOR_VERDE_CLARO, 7)
 	barra.add_theme_stylebox_override("background", fondo)
 	barra.add_theme_stylebox_override("fill", relleno)
 	fila.add_child(barra)
-
-	# "3/10 ascensos": números + unidad ya traducida (la unidad llega
-	# traducida desde _refrescar_logros()).
-	var texto_progreso := "%d/%d %s" % [min(actual, hito["cantidad"]), hito["cantidad"], unidad]
-	var label_progreso := _crear_label(texto_progreso, 13, COLOR_BLANCO, false)
-	label_progreso.custom_minimum_size = Vector2(120, 0)
-	fila.add_child(label_progreso)
-
-	var premio_hbox := HBoxContainer.new()
-	premio_hbox.add_theme_constant_override("separation", 4)
-	premio_hbox.custom_minimum_size = Vector2(90, 0)
-
-	var label_premio := _crear_label(_texto_premio(hito), 13, COLOR_DORADO if reclamado else COLOR_BLANCO, false)
-	premio_hbox.add_child(label_premio)
-	if hito.get("tokens", 0) > 0:
-		premio_hbox.add_child(_crear_icono_token_logro())
-
-	fila.add_child(premio_hbox)
-
-	# Tres estados: bloqueado (nada), disponible (botón), reclamado (check).
-	if reclamado:
-		var check := _crear_label("✅", 15, COLOR_DORADO, false)
-		fila.add_child(check)
-	elif disponible:
-		var boton := Button.new()
-		boton.text = tr("CLUB_BOTON_RECLAMAR")
-		boton.pressed.connect(func():
-			GameManager.reclamar_logro(categoria, indice)
-		)
-		fila.add_child(boton)
 
 	return fila
 
@@ -622,15 +625,7 @@ func _texto_premio(hito: Dictionary) -> String:
 # Independiente del que ya existe en EstadioTab/MercadoTab porque cada
 # escena crea sus propios nodos, no se pueden compartir instancias.
 func _crear_icono_token_logro() -> TextureRect:
-	var icon := TextureRect.new()
-	const RUTA_TOKEN: String = "res://assets/images/coin_gold.png"
-	if ResourceLoader.exists(RUTA_TOKEN):
-		icon.texture = load(RUTA_TOKEN)
-	icon.custom_minimum_size = Vector2(16, 16)
-	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return icon
+	return Ui.crear_icono_token(Ui.ICONO_TOKEN_PEQUENO)
 
 
 func _on_logro_disponible(_categoria: String, _indice: int, _cantidad: int) -> void:
@@ -656,7 +651,6 @@ func _on_cambio_generico_temporada(_posicion, _total, _fichas_bonus, _tokens_gan
 func _construir_boton_ficha(parent: VBoxContainer) -> void:
 	var boton := Button.new()
 	boton.text = tr("CLUB_BOTON_FICHA")
-	boton.custom_minimum_size = Vector2(0, 44)
 	boton.pressed.connect(func(): GameManager.añadir_fichas(1.0))
 	parent.add_child(boton)
 
@@ -664,10 +658,4 @@ func _construir_boton_ficha(parent: VBoxContainer) -> void:
 #  UTILIDAD: crear Label con estilo consistente
 # ─────────────────────────────────────────
 func _crear_label(texto: String, tamano: int, color: Color, usar_titulo: bool) -> Label:
-	var label := Label.new()
-	label.text = texto
-	label.add_theme_font_size_override("font_size", tamano)
-	label.add_theme_color_override("font_color", color)
-	if usar_titulo:
-		label.add_theme_font_override("font", FUENTE_TITULO)
-	return label	
+	return Ui.crear_label(texto, tamano, color, usar_titulo)

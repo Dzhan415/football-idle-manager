@@ -18,12 +18,12 @@ extends PanelContainer
 # (al entrar, o cuando cambia algo), no cada segundo. Lo único que se mueve
 # cada segundo son las cuentas atrás.
 
-const COLOR_VERDE_OSCURO := Color("#0F4A24")
-const COLOR_VERDE        := Color("#1A7A3C")
-const COLOR_BLANCO       := Color("#FFFFFF")
-const COLOR_DORADO       := Color("#F4C430")
+const COLOR_VERDE_OSCURO := Ui.COLOR_VERDE_OSCURO
+const COLOR_VERDE        := Ui.COLOR_VERDE
+const COLOR_BLANCO       := Ui.COLOR_BLANCO
+const COLOR_DORADO       := Ui.COLOR_DORADO
 
-const TAMANO_ICONO_TOKEN: Vector2 = Vector2(26, 26)
+const TAMANO_ICONO_TOKEN: Vector2 = Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)
 
 # id de producto -> clave de traducción de su título y de su descripción.
 const TITULOS: Dictionary = {
@@ -77,24 +77,7 @@ func _ready() -> void:
 
 # ScrollContainer (para que quepa en pantallas pequeñas) > margen > columna.
 func _construir_esqueleto() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical   = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
-
-	var margen := MarginContainer.new()
-	margen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margen.add_theme_constant_override("margin_left", 8)
-	margen.add_theme_constant_override("margin_right", 8)
-	margen.add_theme_constant_override("margin_top", 8)
-	margen.add_theme_constant_override("margin_bottom", 8)
-	scroll.add_child(margen)
-
-	_contenedor = VBoxContainer.new()
-	_contenedor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_contenedor.add_theme_constant_override("separation", 12)
-	margen.add_child(_contenedor)
+	_contenedor = Ui.crear_pantalla_scroll(self, Ui.SEPARACION)
 
 
 # ─────────────────────────────────────────
@@ -159,7 +142,7 @@ func _refrescar() -> void:
 	if GameManager.pack_inicio_disponible():
 		_anadir_pack_inicio()
 
-	_contenedor.add_child(_crear_label(tr("TIENDA_SECCION_LOTES"), 18, COLOR_DORADO))
+	_contenedor.add_child(_crear_label(tr("TIENDA_SECCION_LOTES"), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
 	for id in LOTES_NORMALES:
 		_anadir_lote_normal(id)
 
@@ -173,23 +156,23 @@ func _refrescar() -> void:
 func _anadir_oferta(oferta: Dictionary) -> void:
 	var id: String = oferta["id"]
 	var caja: VBoxContainer = _crear_tarjeta(true)
-	caja.add_child(_crear_label("⭐ " + tr(TITULOS[id]), 18, COLOR_DORADO))
-	caja.add_child(_crear_label(tr(TEXTOS[id]), 14, COLOR_BLANCO))
+	caja.add_child(_crear_label("⭐ " + tr(TITULOS[id]), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
+	caja.add_child(_crear_label(tr(TEXTOS[id]), Ui.FUENTE_PEQUENA, COLOR_BLANCO))
 	var datos: Dictionary = GameManager.datos_producto(id)
 	caja.add_child(_crear_fila_recompensa(datos["fichas"], datos["tokens"]))
 
-	_label_cuenta_oferta = _crear_label(_texto_termina_en(oferta["segundos_restantes"]), 14, COLOR_DORADO)
+	_label_cuenta_oferta = _crear_label(_texto_termina_en(oferta["segundos_restantes"]), Ui.FUENTE_PEQUENA, COLOR_DORADO)
 	caja.add_child(_label_cuenta_oferta)
 	# Solo se avisa de "compras disponibles" cuando puede haber más de una.
 	if oferta["compras_restantes"] > 1:
-		caja.add_child(_crear_label(tr("TIENDA_OFERTA_COMPRAS").format({"n": oferta["compras_restantes"]}), 14, COLOR_BLANCO))
+		caja.add_child(_crear_label(tr("TIENDA_OFERTA_COMPRAS").format({"n": oferta["compras_restantes"]}), Ui.FUENTE_PEQUENA, COLOR_BLANCO))
 	caja.add_child(_crear_boton_compra(id, true))
 
 
 func _anadir_regalo_bienvenida() -> void:
 	var caja: VBoxContainer = _crear_tarjeta(false)
-	caja.add_child(_crear_label("🎁 " + tr("TIENDA_REGALO_TITULO"), 18, COLOR_DORADO))
-	caja.add_child(_crear_label(tr("TIENDA_REGALO_TEXTO"), 14, COLOR_BLANCO))
+	caja.add_child(_crear_label("🎁 " + tr("TIENDA_REGALO_TITULO"), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
+	caja.add_child(_crear_label(tr("TIENDA_REGALO_TEXTO"), Ui.FUENTE_PEQUENA, COLOR_BLANCO))
 	caja.add_child(_crear_fila_recompensa(GameManager.LOTE_GRATIS_FICHAS, 0))
 	var boton: Button = _crear_boton(tr("TIENDA_BOTON_RECLAMAR"), true)
 	boton.pressed.connect(_on_reclamar_regalo)
@@ -198,19 +181,19 @@ func _anadir_regalo_bienvenida() -> void:
 
 func _anadir_pack_inicio() -> void:
 	var caja: VBoxContainer = _crear_tarjeta(false)
-	caja.add_child(_crear_label(tr(TITULOS["pack_inicio"]), 18, COLOR_DORADO))
-	caja.add_child(_crear_label(tr(TEXTOS["pack_inicio"]), 14, COLOR_BLANCO))
+	caja.add_child(_crear_label(tr(TITULOS["pack_inicio"]), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
+	caja.add_child(_crear_label(tr(TEXTOS["pack_inicio"]), Ui.FUENTE_PEQUENA, COLOR_BLANCO))
 	var datos: Dictionary = GameManager.datos_producto("pack_inicio")
 	caja.add_child(_crear_fila_recompensa(datos["fichas"], datos["tokens"]))
 
-	_label_cuenta_pack = _crear_label(_texto_pack_termina_en(GameManager.segundos_restantes_pack()), 14, COLOR_DORADO)
+	_label_cuenta_pack = _crear_label(_texto_pack_termina_en(GameManager.segundos_restantes_pack()), Ui.FUENTE_PEQUENA, COLOR_DORADO)
 	caja.add_child(_label_cuenta_pack)
 	caja.add_child(_crear_boton_compra("pack_inicio", true))
 
 
 func _anadir_lote_normal(id: String) -> void:
 	var caja: VBoxContainer = _crear_tarjeta(false)
-	caja.add_child(_crear_label(tr(TITULOS[id]), 18, COLOR_BLANCO))
+	caja.add_child(_crear_label(tr(TITULOS[id]), Ui.FUENTE_SUBTITULO, COLOR_BLANCO))
 	var datos: Dictionary = GameManager.datos_producto(id)
 	caja.add_child(_crear_fila_recompensa(datos["fichas"], datos["tokens"]))
 	caja.add_child(_crear_boton_compra(id, true))
@@ -229,7 +212,7 @@ func _crear_tarjeta(destacada: bool) -> VBoxContainer:
 	estilo.set_corner_radius_all(10)
 	estilo.set_border_width_all(3 if destacada else 1)
 	estilo.border_color = COLOR_DORADO if destacada else COLOR_VERDE
-	estilo.set_content_margin_all(12)
+	estilo.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", estilo)
 	_contenedor.add_child(panel)
 
@@ -268,7 +251,7 @@ func _crear_fila_recompensa(fichas: float, tokens: int) -> HFlowContainer:
 func _crear_label_corto(texto: String, color: Color) -> Label:
 	var label := Label.new()
 	label.text = texto
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", Ui.FUENTE_CUERPO)
 	label.add_theme_color_override("font_color", color)
 	return label
 
@@ -288,7 +271,6 @@ func _crear_boton(texto: String, habilitado: bool) -> Button:
 	var boton := Button.new()
 	boton.text = texto
 	boton.disabled = not habilitado
-	boton.custom_minimum_size = Vector2(0, 48)
 	boton.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return boton
 
@@ -349,12 +331,7 @@ func _mostrar_popup(titulo: String, texto: String) -> void:
 	dialogo.title       = titulo
 	dialogo.dialog_text = texto
 
-	var ancho_pantalla: float = get_viewport().get_visible_rect().size.x
-	var ancho_texto: float = clampf(ancho_pantalla - 120.0, 240.0, 560.0)
-	var etiqueta: Label = dialogo.get_label()
-	etiqueta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	etiqueta.custom_minimum_size = Vector2(ancho_texto, 0)
-	dialogo.wrap_controls = true
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
 
 	add_child(dialogo)
 	dialogo.popup_centered()

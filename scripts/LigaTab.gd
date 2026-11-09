@@ -7,7 +7,11 @@ extends PanelContainer
 @onready var resultado_label: Label                 = $VBoxContainer/ResultadoLabel
 @onready var vbox_container: VBoxContainer          = $VBoxContainer
 @onready var clasificacion_scroll: ScrollContainer  = $VBoxContainer/ClasificacionScroll
-@onready var clasificacion_container: GridContainer = $VBoxContainer/ClasificacionScroll/ClasificacionContainer
+# La escena trae un GridContainer de 8 columnas iguales (por eso "Tu Cl",
+# "Sporting ..."). Se sustituye por código por filas con reparto de ancho propio:
+# la columna del equipo recibe bastante más que las de números.
+@onready var _grid_original: GridContainer = $VBoxContainer/ClasificacionScroll/ClasificacionContainer
+var clasificacion_container: VBoxContainer
 
 var _popup_fin: PanelContainer = null
 
@@ -38,6 +42,9 @@ const COLOR_FONDO_TRANSPARENTE: Color = Color(0, 0, 0, 0)
 const RUTA_ESTRELLA: String = "res://assets/images/star.png"
 
 # Claves de las cabeceras de la tabla (la columna "#" no se traduce).
+# Peso de cada columna: #, EQUIPO, PTS, PG, PE, PP, GF, GC.
+const PESOS_COLUMNAS: Array[float] = [0.7, 3.6, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+
 const CLAVES_COLUMNAS: Array = [
 	"LIGA_COL_EQUIPO", "LIGA_COL_PTS", "LIGA_COL_PG", "LIGA_COL_PE",
 	"LIGA_COL_PP", "LIGA_COL_GF", "LIGA_COL_GC"
@@ -48,11 +55,11 @@ func _ready() -> void:
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
 	style.set_corner_radius_all(8)
-	style.content_margin_left   = 12
-	style.content_margin_right  = 12
-	style.content_margin_top    = 8
-	style.content_margin_bottom = 8
 	add_theme_stylebox_override("panel", style)
+
+	# Margen de pantalla (antes el contenido tocaba los bordes).
+	Ui.mover_a_margen(vbox_container, self)
+	vbox_container.add_theme_constant_override("separation", Ui.SEPARACION)
 
 	# ── Header "CLASIFICACIÓN" encima del ScrollContainer ──────────────────
 	# Fix bug tabs: antes se colgaba del padre directo de clasificacion_container
@@ -66,17 +73,21 @@ func _ready() -> void:
 		_header_clasificacion.name = "ClasificacionHeader"
 		vbox_container.add_child(_header_clasificacion)
 		vbox_container.move_child(_header_clasificacion, clasificacion_scroll.get_index())
+	_header_clasificacion.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+	_header_clasificacion.add_theme_color_override("font_color", Ui.COLOR_DORADO)
 	# ──────────────────────────────────────────────────────────────────────
 
-	# PUNTO 9 — La tabla debe ocupar todo el ancho disponible, no solo el
-	# mínimo necesario para el contenido.
+	# La tabla ocupa todo el ancho y se sustituye el Grid por un VBox de filas.
+	var padre_tabla: Node = _grid_original.get_parent()
+	padre_tabla.remove_child(_grid_original)
+	_grid_original.queue_free()
+	clasificacion_container = VBoxContainer.new()
 	clasificacion_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clasificacion_container.add_theme_constant_override("h_separation", 4)
-	clasificacion_container.add_theme_constant_override("v_separation", 4)
+	clasificacion_container.add_theme_constant_override("separation", 4)
+	padre_tabla.add_child(clasificacion_container)
+	clasificacion_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 
-	# Ahora la tabla tiene 8 columnas: #, Equipo, Pts, PG, PE, PP, GF, GC.
-	# Lo forzamos por código para no depender de tocar el Inspector a mano.
-	clasificacion_container.columns = 8
+	resultado_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	jugar_button.pressed.connect(_on_jugar_pressed)
 	GameManager.partido_jugado.connect(_on_partido_jugado)
@@ -196,25 +207,29 @@ func _actualizar_ui() -> void:
 	_construir_tabla(GameManager.get_clasificacion())
 
 
+# Aplica el reparto de ancho de la columna. size_flags_stretch_ratio solo
+# actúa con SIZE_EXPAND_FILL, y el ancho mínimo a 0 evita que un texto largo
+# ensanche su columna a costa de las demás (se recorta con "…").
+func _ajustar_columna(celda: Control, columna: int) -> void:
+	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	celda.size_flags_stretch_ratio = PESOS_COLUMNAS[columna]
+	celda.custom_minimum_size.x = 0
+
+
 # PUNTO 9 — Celda de cabecera: fondo verde sólido + texto blanco, para que
 # destaque claramente frente a las filas de equipos.
-func _crear_celda_header(texto: String) -> PanelContainer:
+func _crear_celda_header(texto: String, columna: int) -> PanelContainer:
 	var celda = PanelContainer.new()
-	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var style = StyleBoxFlat.new()
-	style.bg_color             = Color("#1A7A3C")
-	style.content_margin_left   = 4
-	style.content_margin_right  = 4
-	style.content_margin_top    = 6
-	style.content_margin_bottom = 6
-	celda.add_theme_stylebox_override("panel", style)
+	_ajustar_columna(celda, columna)
+	celda.add_theme_stylebox_override("panel", Ui.crear_estilo(Ui.COLOR_VERDE, 6, Color(0, 0, 0, 0), 0, 2, 8))
 
 	var lbl = Label.new()
 	lbl.text = texto
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.add_theme_color_override("font_color", Color.WHITE)
-	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	celda.add_child(lbl)
 
 	return celda
@@ -222,18 +237,10 @@ func _crear_celda_header(texto: String) -> PanelContainer:
 
 # PUNTO 8 y 9 — Celda de datos: PanelContainer (permite fondo de color según
 # zona de ascenso/descenso) + Label dentro, en vez de un Label suelto.
-func _crear_celda(texto: String, alineacion: int, color_texto: Color, color_fondo: Color) -> PanelContainer:
+func _crear_celda(texto: String, alineacion: int, color_texto: Color, color_fondo: Color, columna: int) -> PanelContainer:
 	var celda = PanelContainer.new()
-	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	if color_fondo.a > 0.0:
-		var style = StyleBoxFlat.new()
-		style.bg_color             = color_fondo
-		style.content_margin_left   = 4
-		style.content_margin_right  = 4
-		style.content_margin_top    = 4
-		style.content_margin_bottom = 4
-		celda.add_theme_stylebox_override("panel", style)
+	_ajustar_columna(celda, columna)
+	celda.add_theme_stylebox_override("panel", Ui.crear_estilo(color_fondo, 6, Color(0, 0, 0, 0), 0, 2, 8))
 
 	var lbl = Label.new()
 	lbl.text                      = texto
@@ -253,28 +260,15 @@ func _crear_celda(texto: String, alineacion: int, color_texto: Color, color_fond
 # columnas (puntos, goles...) no lo necesitan.
 func _crear_celda_equipo(nombre: String, es_jugador: bool, color_texto: Color, color_fondo: Color) -> PanelContainer:
 	var celda = PanelContainer.new()
-	celda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	if color_fondo.a > 0.0:
-		var style = StyleBoxFlat.new()
-		style.bg_color             = color_fondo
-		style.content_margin_left   = 4
-		style.content_margin_right  = 4
-		style.content_margin_top    = 4
-		style.content_margin_bottom = 4
-		celda.add_theme_stylebox_override("panel", style)
+	_ajustar_columna(celda, 1)
+	celda.add_theme_stylebox_override("panel", Ui.crear_estilo(color_fondo, 6, Color(0, 0, 0, 0), 0, 6, 8))
 
 	var hbox = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 4)
 
 	if es_jugador:
 		if ResourceLoader.exists(RUTA_ESTRELLA):
-			var icono = TextureRect.new()
-			icono.texture             = load(RUTA_ESTRELLA)
-			icono.custom_minimum_size = Vector2(26, 26)
-			icono.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icono.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
-			hbox.add_child(icono)
+			hbox.add_child(Ui.crear_icono_ruta(RUTA_ESTRELLA, 22))
 		else:
 			var estrella_txt = Label.new()
 			estrella_txt.text = "⭐"
@@ -291,14 +285,26 @@ func _crear_celda_equipo(nombre: String, es_jugador: bool, color_texto: Color, c
 	celda.add_child(hbox)
 	return celda
 
+
+func _crear_fila_tabla(celdas: Array) -> HBoxContainer:
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 4)
+	fila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for celda in celdas:
+		fila.add_child(celda)
+	return fila
+
+
 func _construir_tabla(tabla: Array) -> void:
 	for child in clasificacion_container.get_children():
+		clasificacion_container.remove_child(child)
 		child.queue_free()
 
 	# Cabeceras de columna: "#" fijo + el resto traducidas al pintar.
-	clasificacion_container.add_child(_crear_celda_header("#"))
-	for clave in CLAVES_COLUMNAS:
-		clasificacion_container.add_child(_crear_celda_header(tr(clave)))
+	var cabeceras: Array = [_crear_celda_header("#", 0)]
+	for c in CLAVES_COLUMNAS.size():
+		cabeceras.append(_crear_celda_header(tr(CLAVES_COLUMNAS[c]), c + 1))
+	clasificacion_container.add_child(_crear_fila_tabla(cabeceras))
 
 	# PUNTO 8 — Solo consideramos "zona de ascenso/descenso" si esa división
 	# realmente permite subir/bajar (igual que ya hace _calcular_fin_temporada
@@ -326,18 +332,18 @@ func _construir_tabla(tabla: Array) -> void:
 		if es_jugador:
 			color_texto = Color(1.0, 0.85, 0.2)
 
-		clasificacion_container.add_child(_crear_celda(str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo))
-		clasificacion_container.add_child(_crear_celda_equipo(e["nombre"], es_jugador, color_texto, color_fondo))
-
+		var celdas: Array = [
+			_crear_celda(str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo, 0),
+			_crear_celda_equipo(e["nombre"], es_jugador, color_texto, color_fondo),
+		]
 		var celdas_numericas = [
 			str(int(e["puntos"])), str(int(e["pg"])),
 			str(int(e["pe"])),    str(int(e["pp"])),
 			str(int(e["gf"])),    str(int(e["gc"]))
 		]
-		for texto in celdas_numericas:
-			clasificacion_container.add_child(
-				_crear_celda(texto, HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo)
-			)
+		for c in celdas_numericas.size():
+			celdas.append(_crear_celda(celdas_numericas[c], HORIZONTAL_ALIGNMENT_CENTER, color_texto, color_fondo, c + 2))
+		clasificacion_container.add_child(_crear_fila_tabla(celdas))
 
 
 # ── Recibe "resultado" para saber exactamente qué pasó ───────────────────────
@@ -363,16 +369,21 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	estilo_fondo.bg_color = Color(0, 0, 0, 1.0)
 	_popup_fin.add_theme_stylebox_override("panel", estilo_fondo)
 
+	var margen_popup := Ui.crear_margen()
+	margen_popup.add_theme_constant_override("margin_left", 24)
+	margen_popup.add_theme_constant_override("margin_right", 24)
+
 	var vbox = VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 20)
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	# ── Trofeo solo si es campeón ──────────────────────────────────────────
 	if resultado == "campeon" or resultado == "campeon_tope":
 		var trophy = TextureRect.new()
 		trophy.texture               = load("res://assets/images/trophy.png")
-		trophy.custom_minimum_size   = Vector2(96, 96)
+		trophy.custom_minimum_size   = Vector2(110, 110)
+		trophy.expand_mode           = TextureRect.EXPAND_IGNORE_SIZE
 		trophy.stretch_mode          = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vbox.add_child(trophy)
@@ -380,7 +391,8 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	# ── Título según resultado ─────────────────────────────────────────────
 	var titulo = Label.new()
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 28)
+	titulo.add_theme_font_size_override("font_size", Ui.FUENTE_TITULO_GRANDE)
+	titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	match resultado:
 		"campeon", "campeon_tope":
 			titulo.text = tr("LIGA_POPUP_CAMPEON")
@@ -397,7 +409,8 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	# eso get_nombre_division() devuelve la división NUEVA en ascenso/descenso.
 	var subtitulo = Label.new()
 	subtitulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitulo.add_theme_font_size_override("font_size", 18)
+	subtitulo.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+	subtitulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var nombre_div = GameManager.get_nombre_division()
 	match resultado:
 		"campeon":
@@ -424,7 +437,7 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 			var fichas_lbl = Label.new()
 			fichas_lbl.text = tr("LIGA_POPUP_BONUS_FICHAS").format({"n": Utilidades.formatear_compacto(fichas_bonus)})
 			fichas_lbl.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
-			fichas_lbl.add_theme_font_size_override("font_size", 16)
+			fichas_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_CUERPO)
 			bonus_hbox.add_child(fichas_lbl)
 
 		# El separador solo tiene sentido si hay algo a cada lado.
@@ -437,12 +450,13 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 			var token_lbl = Label.new()
 			token_lbl.text = "+%d" % tokens_ganados
 			token_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-			token_lbl.add_theme_font_size_override("font_size", 16)
+			token_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_CUERPO)
 			bonus_hbox.add_child(token_lbl)
 
 			var coin_img = TextureRect.new()
 			coin_img.texture             = load("res://assets/images/coin_gold.png")
-			coin_img.custom_minimum_size = Vector2(22, 22)
+			coin_img.custom_minimum_size = Vector2(Ui.ICONO_TOKEN_PEQUENO, Ui.ICONO_TOKEN_PEQUENO)
+			coin_img.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
 			coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			bonus_hbox.add_child(coin_img)
 
@@ -450,12 +464,13 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 
 	var btn = Button.new()
 	btn.text                  = tr("LIGA_POPUP_NUEVA_TEMPORADA")
-	btn.custom_minimum_size   = Vector2(220, 52)
+	btn.custom_minimum_size   = Vector2(260, 0)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(_on_nueva_temporada_pressed)
 	vbox.add_child(btn)
 
-	_popup_fin.add_child(vbox)
+	margen_popup.add_child(vbox)
+	_popup_fin.add_child(margen_popup)
 	add_child(_popup_fin)
 
 func _on_nueva_temporada_pressed() -> void:

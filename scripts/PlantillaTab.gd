@@ -3,19 +3,15 @@ extends PanelContainer
 # ─────────────────────────────────────────
 #  ESTILO (mismos colores/fuentes que el resto del juego)
 # ─────────────────────────────────────────
-const COLOR_VERDE_OSCURO := Color("#0F4A24")
-const COLOR_DORADO       := Color("#F4C430")
-const COLOR_BLANCO       := Color("#FFFFFF")
-
-const FUENTE_TITULO := preload("res://assets/fonts/Oswald-Bold.ttf")
-
-const MARGEN_LATERAL: int  = 18
-const MARGEN_VERTICAL: int = 12
+# Colores y fuentes compartidos: ver Ui.gd.
+const COLOR_VERDE_OSCURO := Ui.COLOR_VERDE_OSCURO
+const COLOR_DORADO       := Ui.COLOR_DORADO
+const COLOR_BLANCO       := Ui.COLOR_BLANCO
 
 # Mismos colores exactos que MercadoTab.gd usa para la rareza en el
 # Mercado Premium — así un jugador Estrella se ve igual de "Estrella" en
 # las dos pestañas, sin inventar una paleta nueva que no encaje.
-const COLOR_RAREZA_NORMAL    := Color(1, 1, 1, 0.5)
+const COLOR_RAREZA_NORMAL    := Ui.COLOR_TEXTO_SUAVE
 const COLOR_RAREZA_DESTACADO := Color(0.4, 0.8, 1.0)
 const COLOR_RAREZA_ESTRELLA  := Color(1.0, 0.84, 0.0)
 
@@ -38,6 +34,11 @@ var jugadores_container: VBoxContainer
 # toda la lista (mismo patrón que _actualizar_botones() en EstadioTab).
 var botones_entrenar: Array = []
 
+# La lista se reconstruye entera: solo una vez por frame y solo si la pestaña
+# se ve (si cambia estando oculta, se hace al volver a mostrarla).
+var _lista_sucia: bool = false
+var _lista_diferida: bool = false
+
 # Bloque "Fichajes — cooldown de venta" (post-v0.8.0): mismo patrón que
 # botones_entrenar, pero para refrescar el texto/estado del botón
 # "Vender" mientras dura el cooldown de 12h, sin reconstruir toda la lista.
@@ -50,40 +51,24 @@ func _ready() -> void:
 	for hijo in get_children():
 		hijo.queue_free()
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical   = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
-
-	var margen := MarginContainer.new()
-	margen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margen.add_theme_constant_override("margin_left", MARGEN_LATERAL)
-	margen.add_theme_constant_override("margin_right", MARGEN_LATERAL)
-	margen.add_theme_constant_override("margin_top", MARGEN_VERTICAL)
-	margen.add_theme_constant_override("margin_bottom", MARGEN_VERTICAL)
-	scroll.add_child(margen)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 14)
-	margen.add_child(vbox)
+	var vbox: VBoxContainer = Ui.crear_pantalla_scroll(self, 14)
 
 	# El texto del título lo pone _aplicar_textos_estaticos().
-	titulo_label = _crear_label("", 22, COLOR_DORADO, true)
+	titulo_label = _crear_label("", Ui.FUENTE_TITULO, COLOR_DORADO, true)
 	vbox.add_child(titulo_label)
 
-	overall_label = _crear_label("", 14, COLOR_BLANCO, false)
+	overall_label = _crear_label("", Ui.FUENTE_PEQUENA, COLOR_BLANCO, false)
 	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(overall_label)
 
-	aviso_label = _crear_label("", 13, COLOR_DORADO, false)
+	aviso_label = _crear_label("", Ui.FUENTE_PEQUENA, COLOR_DORADO, false)
 	aviso_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	aviso_label.visible       = false
 	vbox.add_child(aviso_label)
 
 	jugadores_container = VBoxContainer.new()
 	jugadores_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	jugadores_container.add_theme_constant_override("separation", 10)
+	jugadores_container.add_theme_constant_override("separation", Ui.SEPARACION)
 	vbox.add_child(jugadores_container)
 
 	# Cooldown de venta medido en horas: no hace falta refrescar cada
@@ -96,6 +81,7 @@ func _ready() -> void:
 	add_child(timer_vender)
 
 	GameManager.plantilla_actualizada.connect(_construir_lista)
+	visibility_changed.connect(_on_visibilidad_cambiada)
 	GameManager.overall_actualizado.connect(func(_o): _actualizar_overall_label())
 	# Al acabar la temporada puede cambiar la condición de prestigio del aviso.
 	GameManager.temporada_finalizada.connect(func(_p, _t, _f, _k, _r): _actualizar_overall_label())
@@ -144,7 +130,29 @@ func _actualizar_overall_label() -> void:
 #  LISTA DE JUGADORES
 # ─────────────────────────────────────────
 func _construir_lista() -> void:
+	_lista_sucia = true
+	if not is_visible_in_tree() or _lista_diferida:
+		return
+	_lista_diferida = true
+	_reconstruir_lista.call_deferred()
+
+
+func _on_visibilidad_cambiada() -> void:
+	if not is_visible_in_tree():
+		return
+	if _lista_sucia and not _lista_diferida:
+		_lista_diferida = true
+		_reconstruir_lista.call_deferred()
+	_actualizar_botones_entrenar()
+
+
+func _reconstruir_lista() -> void:
+	_lista_diferida = false
+	if not _lista_sucia or not is_visible_in_tree():
+		return
+	_lista_sucia = false
 	for child in jugadores_container.get_children():
+		jugadores_container.remove_child(child)
 		child.queue_free()
 	botones_entrenar.clear()
 	botones_vender.clear()
@@ -158,18 +166,18 @@ func _construir_lista() -> void:
 		if ResourceLoader.exists(RUTA_ICONO_GENERICO):
 			var icon := TextureRect.new()
 			icon.texture               = load(RUTA_ICONO_GENERICO)
-			icon.custom_minimum_size   = Vector2(64, 64)
+			icon.custom_minimum_size   = Vector2(72, 72)
 			icon.stretch_mode          = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.expand_mode           = TextureRect.EXPAND_IGNORE_SIZE
 			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			contenedor_vacio.add_child(icon)
 
-		var lbl := _crear_label(tr("PLANTILLA_VACIA_TITULO"), 16, Color(1, 1, 1, 0.7), false)
+		var lbl := _crear_label(tr("PLANTILLA_VACIA_TITULO"), Ui.FUENTE_CUERPO, Ui.COLOR_TEXTO_SUAVE, false)
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		contenedor_vacio.add_child(lbl)
 
-		var sub_lbl := _crear_label(tr("PLANTILLA_VACIA_SUBTITULO"), 13, Color(1, 1, 1, 0.5), false)
+		var sub_lbl := _crear_label(tr("PLANTILLA_VACIA_SUBTITULO"), Ui.FUENTE_PEQUENA, Ui.COLOR_TEXTO_TENUE, false)
 		sub_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		contenedor_vacio.add_child(sub_lbl)
@@ -185,15 +193,7 @@ func _construir_lista() -> void:
 
 
 func _envolver_tarjeta(tarjeta: Control) -> PanelContainer:
-	var panel := PanelContainer.new()
-	var margen := MarginContainer.new()
-	margen.add_theme_constant_override("margin_left", 10)
-	margen.add_theme_constant_override("margin_right", 10)
-	margen.add_theme_constant_override("margin_top", 8)
-	margen.add_theme_constant_override("margin_bottom", 8)
-	margen.add_child(tarjeta)
-	panel.add_child(margen)
-	return panel
+	return Ui.envolver_tarjeta(tarjeta)
 
 
 # El identificador de rareza ("Normal"/"Destacado"/"Estrella") es el valor
@@ -206,30 +206,41 @@ func _color_rareza(rareza: String) -> Color:
 		_:           return COLOR_RAREZA_NORMAL
 
 
-func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
-	var tarjeta := HBoxContainer.new()
-	tarjeta.add_theme_constant_override("separation", 10)
+func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> VBoxContainer:
+	# Dos filas (antes todo iba en una y el texto de entrenamiento no cabía):
+	#   [icono] nombre ............ rareza
+	#           OVR 47
+	#           Entrenamiento Nv. 0/10 (+0.0 OVR)
+	#   [   Entrenar 💵 300   ] [   Vender (11h 59m)   ]
+	var tarjeta := VBoxContainer.new()
+	tarjeta.add_theme_constant_override("separation", Ui.SEPARACION)
 	tarjeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var rareza: String = jugador.get("rareza", "Normal")
 	var color: Color   = _color_rareza(rareza)
+
+	var fila_info := HBoxContainer.new()
+	fila_info.add_theme_constant_override("separation", 12)
+	tarjeta.add_child(fila_info)
 
 	# Icono genérico + color de rareza (ver nota de diseño arriba)
 	var icon := TextureRect.new()
 	if ResourceLoader.exists(RUTA_ICONO_GENERICO):
 		icon.texture = load(RUTA_ICONO_GENERICO)
 	icon.modulate             = color
-	icon.custom_minimum_size  = Vector2(40, 40)
+	icon.custom_minimum_size  = Vector2(Ui.ICONO_FILA, Ui.ICONO_FILA)
 	icon.stretch_mode         = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.expand_mode          = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size_flags_vertical  = Control.SIZE_SHRINK_CENTER
-	tarjeta.add_child(icon)
+	fila_info.add_child(icon)
 
 	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 2)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_info.add_child(vbox)
 
 	var fila_nombre := HBoxContainer.new()
-	fila_nombre.add_theme_constant_override("separation", 6)
+	fila_nombre.add_theme_constant_override("separation", 8)
 
 	var nombre_lbl := Label.new()
 	nombre_lbl.text                  = jugador["nombre"]
@@ -240,7 +251,7 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	var rareza_lbl := Label.new()
 	rareza_lbl.text = GameManager.nombre_rareza(rareza)
-	rareza_lbl.add_theme_font_size_override("font_size", 11)
+	rareza_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	rareza_lbl.add_theme_color_override("font_color", color)
 	fila_nombre.add_child(rareza_lbl)
 
@@ -248,16 +259,17 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 
 	var overall_lbl := Label.new()
 	overall_lbl.text = "OVR %d" % int(jugador["overall"])
-	overall_lbl.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
-	overall_lbl.add_theme_font_size_override("font_size", 13)
+	overall_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_OK)
+	overall_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	vbox.add_child(overall_lbl)
 
 	var nivel_ent: int = jugador.get("nivel_entrenamiento", 0)
 	var bono_ovr: float = GameManager.bono_entrenamiento_jugador(jugador)
 	var bono_texto: String = "%.1f" % bono_ovr
 	var entrenamiento_lbl := Label.new()
-	entrenamiento_lbl.add_theme_font_size_override("font_size", 12)
-	entrenamiento_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	entrenamiento_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
+	entrenamiento_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+	entrenamiento_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if nivel_ent >= GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
 		entrenamiento_lbl.text = tr("PLANTILLA_ENTRENAMIENTO_MAX").format({"bono": bono_texto})
 	else:
@@ -268,11 +280,13 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 		})
 	vbox.add_child(entrenamiento_lbl)
 
-	tarjeta.add_child(vbox)
+	# ── Botones, en su propia fila y a todo el ancho ─────────────────────
+	var fila_botones := HBoxContainer.new()
+	fila_botones.add_theme_constant_override("separation", Ui.SEPARACION)
+	tarjeta.add_child(fila_botones)
 
-	# ── Botón Entrenar ───────────────────────────────────────────────────
 	var btn_entrenar := Button.new()
-	btn_entrenar.custom_minimum_size = Vector2(100, 40)
+	btn_entrenar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if nivel_ent >= GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
 		# Clave compartida con EstadioTab ("NV. MÁX"), por eso lleva prefijo
 		# COMUN_ y no se duplica el texto.
@@ -280,12 +294,12 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 		btn_entrenar.disabled = true
 	else:
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
-		# El salto de línea va en código, no dentro de la celda del CSV.
-		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "\n💵 " + Utilidades.formatear_numero(coste)
+		# Una sola línea ahora que el botón tiene todo el ancho de media fila.
+		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "  💵 " + Utilidades.formatear_numero(coste)
 		btn_entrenar.disabled = GameManager.fichas < coste
 		btn_entrenar.pressed.connect(_on_entrenar_pressed.bind(indice))
 		botones_entrenar.append({"boton": btn_entrenar, "indice": indice})
-	tarjeta.add_child(btn_entrenar)
+	fila_botones.add_child(btn_entrenar)
 
 	# ── Botón Vender ─────────────────────────────────────────────────────
 	# Bloque "Fichajes — cooldown de venta" (post-v0.8.0): no se puede
@@ -294,10 +308,10 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> HBoxContainer:
 	# hito de fichajes. Mientras dura, el botón queda deshabilitado y
 	# muestra cuánto falta, en vez de no hacer nada al pulsarlo.
 	var btn_vender := Button.new()
-	btn_vender.custom_minimum_size = Vector2(80, 40)
+	btn_vender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actualizar_texto_boton_vender(btn_vender, indice)
 	btn_vender.pressed.connect(_confirmar_venta.bind(indice))
-	tarjeta.add_child(btn_vender)
+	fila_botones.add_child(btn_vender)
 
 	botones_vender.append({"boton": btn_vender, "indice": indice})
 
@@ -335,6 +349,7 @@ func _confirmar_venta(indice: int) -> void:
 		tr("PLANTILLA_VENTA_PERDIDA")
 	]
 	dialogo.get_ok_button().text = tr("PLANTILLA_BOTON_VENDER")
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
 	dialogo.confirmed.connect(func():
 		GameManager.vender_jugador(indice)
 	)
@@ -347,6 +362,8 @@ func _confirmar_venta(indice: int) -> void:
 # la lista (evitar el parpadeo y el coste de rehacer todas las tarjetas
 # cada vez que sube 1 ficha por el idle tick).
 func _actualizar_botones_entrenar() -> void:
+	if not is_visible_in_tree():
+		return
 	for item in botones_entrenar:
 		var indice: int = item["indice"]
 		if indice < 0 or indice >= GameManager.plantilla.size():
@@ -367,7 +384,7 @@ func _actualizar_texto_boton_vender(boton: Button, indice: int) -> void:
 		boton.disabled = false
 	else:
 		var segundos: int = GameManager.segundos_para_poder_vender(indice)
-		boton.text     = tr("PLANTILLA_BOTON_VENDER") + "\n(" + Utilidades.formatear_hm(segundos) + ")"
+		boton.text     = tr("PLANTILLA_BOTON_VENDER") + " (" + Utilidades.formatear_hm(segundos) + ")"
 		boton.disabled = true
 
 
@@ -386,10 +403,4 @@ func _actualizar_botones_vender() -> void:
 #  UTILIDAD: crear Label con estilo consistente
 # ─────────────────────────────────────────
 func _crear_label(texto: String, tamano: int, color: Color, usar_titulo: bool) -> Label:
-	var label := Label.new()
-	label.text = texto
-	label.add_theme_font_size_override("font_size", tamano)
-	label.add_theme_color_override("font_color", color)
-	if usar_titulo:
-		label.add_theme_font_override("font", FUENTE_TITULO)
-	return label
+	return Ui.crear_label(texto, tamano, color, usar_titulo)

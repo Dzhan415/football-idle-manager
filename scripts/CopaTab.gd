@@ -4,6 +4,7 @@ extends PanelContainer
 # mismo patrón ($VBoxContainer/... construido en la escena, estilo y
 # refrescos añadidos por código), pero para el bracket de eliminación
 # directa en vez de la tabla de puntos.
+@onready var _vbox: VBoxContainer = $VBoxContainer
 @onready var ronda_label: Label     = $VBoxContainer/RondaLabel
 @onready var rival_label: Label     = $VBoxContainer/RivalLabel
 @onready var jugar_button: Button   = $VBoxContainer/JugarButton
@@ -22,7 +23,7 @@ var _ultimo_resultado: Dictionary = {}
 # por ronda de la edición actual, construida por código (no existe en la
 # escena, se añade aquí en _ready(), igual que el header de "CLASIFICACIÓN"
 # que LigaTab añade por código sobre su GridContainer).
-var bracket_container: HBoxContainer = null
+var bracket_container: Container = null
 
 const RUTA_TROFEO: String = "res://assets/images/trophy.png"
 
@@ -30,11 +31,15 @@ func _ready() -> void:
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
 	style.set_corner_radius_all(8)
-	style.content_margin_left   = 12
-	style.content_margin_right  = 12
-	style.content_margin_top    = 8
-	style.content_margin_bottom = 8
 	add_theme_stylebox_override("panel", style)
+
+	# Margen de pantalla y scroll (antes el contenido tocaba los bordes).
+	Ui.mover_a_scroll(_vbox, self)
+	_vbox.add_theme_constant_override("separation", Ui.SEPARACION)
+	ronda_label.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+	ronda_label.add_theme_color_override("font_color", Ui.COLOR_DORADO)
+	rival_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	resultado_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_crear_bracket_container()
 
@@ -78,11 +83,15 @@ func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
 # Crea el HBoxContainer de las llaves visuales y lo coloca justo debajo de
 # RivalLabel (por encima del botón de jugar).
 func _crear_bracket_container() -> void:
-	bracket_container = HBoxContainer.new()
-	bracket_container.add_theme_constant_override("separation", 8)
-	bracket_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	# HFlowContainer: si las rondas no caben en una fila (pantalla estrecha),
+	# las tarjetas pasan a la línea siguiente en vez de salirse de la pantalla.
+	var flujo := HFlowContainer.new()
+	flujo.add_theme_constant_override("h_separation", 8)
+	flujo.add_theme_constant_override("v_separation", 8)
+	flujo.alignment = FlowContainer.ALIGNMENT_CENTER
+	bracket_container = flujo
 	bracket_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vbox: VBoxContainer = $VBoxContainer
+	var vbox: VBoxContainer = _vbox
 	vbox.add_child(bracket_container)
 	vbox.move_child(bracket_container, rival_label.get_index() + 1)
 
@@ -197,7 +206,7 @@ func _crear_icono_trofeo(tamano: Vector2, color: Color) -> TextureRect:
 
 func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary) -> PanelContainer:
 	var panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(92, 74)
+	panel.custom_minimum_size = Vector2(96, 84)
 
 	var style = StyleBoxFlat.new()
 	style.set_corner_radius_all(6)
@@ -228,7 +237,7 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		var ronda_lbl = Label.new()
 		ronda_lbl.text = nombre_ronda
 		ronda_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ronda_lbl.add_theme_font_size_override("font_size", 12)
+		ronda_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_MINI)
 		vbox.add_child(ronda_lbl)
 
 		var marcador_lbl = Label.new()
@@ -236,7 +245,7 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		if entrada.get("fue_penaltis", false):
 			marcador_lbl.text += " " + tr("COPA_MARCADOR_ABREV_PENALES")
 		marcador_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		marcador_lbl.add_theme_font_size_override("font_size", 11)
+		marcador_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_MINI)
 		vbox.add_child(marcador_lbl)
 
 		panel.tooltip_text = tr("COPA_TOOLTIP_VS").format({"rival": entrada.get("rival", "?")})
@@ -256,7 +265,7 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		var ronda_lbl = Label.new()
 		ronda_lbl.text = nombre_ronda
 		ronda_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ronda_lbl.add_theme_font_size_override("font_size", 12)
+		ronda_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_MINI)
 		vbox.add_child(ronda_lbl)
 
 		if not GameManager.copa_rival_actual.is_empty():
@@ -279,8 +288,8 @@ func _crear_tarjeta_ronda(indice_ronda: int, es_final: bool, entrada: Dictionary
 		var ronda_lbl = Label.new()
 		ronda_lbl.text = nombre_ronda
 		ronda_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ronda_lbl.add_theme_font_size_override("font_size", 12)
-		ronda_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+		ronda_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_MINI)
+		ronda_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		vbox.add_child(ronda_lbl)
 
 	panel.add_theme_stylebox_override("panel", style)
@@ -301,7 +310,8 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 
 	var trophy = TextureRect.new()
 	trophy.texture               = load(RUTA_TROFEO)
-	trophy.custom_minimum_size   = Vector2(96, 96)
+	trophy.custom_minimum_size   = Vector2(110, 110)
+	trophy.expand_mode           = TextureRect.EXPAND_IGNORE_SIZE
 	trophy.stretch_mode          = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(trophy)
@@ -309,7 +319,7 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 	var titulo = Label.new()
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	titulo.text = tr("COPA_POPUP_TITULO")
-	titulo.add_theme_font_size_override("font_size", 28)
+	titulo.add_theme_font_size_override("font_size", Ui.FUENTE_TITULO_GRANDE)
 	titulo.add_theme_color_override("font_color", Color("#F4C430"))
 	vbox.add_child(titulo)
 
@@ -320,12 +330,13 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 	var tokens_lbl = Label.new()
 	tokens_lbl.text = "+%d" % tokens_ganados
 	tokens_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-	tokens_lbl.add_theme_font_size_override("font_size", 18)
+	tokens_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
 	tokens_hbox.add_child(tokens_lbl)
 
 	var coin_img = TextureRect.new()
 	coin_img.texture             = load("res://assets/images/coin_gold.png")
-	coin_img.custom_minimum_size = Vector2(22, 22)
+	coin_img.custom_minimum_size = Vector2(Ui.ICONO_TOKEN_PEQUENO, Ui.ICONO_TOKEN_PEQUENO)
+	coin_img.expand_mode         = TextureRect.EXPAND_IGNORE_SIZE
 	coin_img.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tokens_hbox.add_child(coin_img)
 
@@ -333,7 +344,7 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 
 	var btn = Button.new()
 	btn.text                  = tr("COMUN_CERRAR")
-	btn.custom_minimum_size   = Vector2(220, 52)
+	btn.custom_minimum_size   = Vector2(260, 0)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(func():
 		_popup_fin.queue_free()

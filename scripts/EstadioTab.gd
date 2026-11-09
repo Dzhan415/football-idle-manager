@@ -16,7 +16,19 @@ const CLAVES_NOMBRE_EDIFICIO: Dictionary = {
 	"academia": "ESTADIO_NOMBRE_ACADEMIA",         "entrenador": "ESTADIO_NOMBRE_ENTRENADOR",
 }
 
+# La lista se reconstruye entera: una vez por frame como mucho y solo si la
+# pestaña se ve (si cambia estando oculta, se hace al volver a mostrarla).
+var _edificios_sucios: bool = false
+var _edificios_diferidos: bool = false
+
+
 func _ready() -> void:
+	# Esta pestaña no tenía scroll: con botones de tamaño táctil las 10 tarjetas
+	# no caben en pantalla. Se reubica el VBox de la escena en margen + scroll.
+	Ui.mover_a_scroll(edificios_container, self)
+	edificios_container.add_theme_constant_override("separation", Ui.SEPARACION)
+	visibility_changed.connect(_on_visibilidad_cambiada)
+
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
 	GameManager.estadio_mejorado.connect(func(_e, _n): _construir_edificios())
@@ -34,8 +46,32 @@ func _ready() -> void:
 	_construir_edificios()
 
 func _construir_edificios() -> void:
+	_edificios_sucios = true
+	if not is_visible_in_tree() or _edificios_diferidos:
+		return
+	_edificios_diferidos = true
+	_reconstruir_edificios.call_deferred()
+
+
+func _on_visibilidad_cambiada() -> void:
+	if not is_visible_in_tree():
+		return
+	if _edificios_sucios and not _edificios_diferidos:
+		_edificios_diferidos = true
+		_reconstruir_edificios.call_deferred()
+	else:
+		_actualizar_botones()
+
+
+func _reconstruir_edificios() -> void:
+	_edificios_diferidos = false
+	if not _edificios_sucios or not is_visible_in_tree():
+		return
+	_edificios_sucios = false
 	for child in edificios_container.get_children():
+		edificios_container.remove_child(child)
 		child.queue_free()
+	notificacion_actual = null
 
 	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_NORTE"), GameManager.gradas_norte_nivel,
 		GameManager.gradas_norte_nivel * GameManager.BONUS_GRADAS,
@@ -80,12 +116,13 @@ func _construir_edificios() -> void:
 		GameManager.COSTE_TOKEN_ACADEMIA, "academia")
 
 	_tarjeta_entrenador()
+	Ui.hacer_labels_flexibles(edificios_container)
 
 
 func _crear_icono(ruta: String) -> TextureRect:
 	var icon = TextureRect.new()
 	icon.texture             = load(ruta)
-	icon.custom_minimum_size = Vector2(40, 40)
+	icon.custom_minimum_size = Vector2(Ui.ICONO_FILA, Ui.ICONO_FILA)
 	icon.stretch_mode        = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.expand_mode          = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size_flags_vertical  = Control.SIZE_SHRINK_CENTER
@@ -106,9 +143,9 @@ func _crear_icono_token(tamano: Vector2) -> TextureRect:
 
 
 func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion: float, coste: int, id: String, tope: int = GameManager.NIVEL_MAXIMO_EDIFICIO) -> void:
-	var panel = PanelContainer.new()
+	var panel = Ui.crear_panel_tarjeta()
 	var hbox  = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", 12)
 
 	hbox.add_child(_crear_icono(icono_ruta))
 
@@ -130,11 +167,11 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 		info.text = "+%.1f/s" % produccion
 	else:
 		info.text = "+%.1f/s  |  💵 %s" % [produccion, Utilidades.formatear_numero(coste)]
-	info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
+	info.add_theme_color_override("font_color", Ui.COLOR_TEXTO_OK)
 	vbox.add_child(info)
 
 	var btn = Button.new()
-	btn.custom_minimum_size = Vector2(110, 0)
+	btn.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
 	if al_maximo:
 		# Clave compartida con PlantillaTab (por eso lleva prefijo COMUN_).
 		btn.text     = tr("COMUN_BOTON_NIVEL_MAXIMO")
@@ -153,9 +190,9 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nivel: int,
 					produccion: float, coste_fichas: int,
 					coste_tokens: int, id: String) -> void:
-	var panel = PanelContainer.new()
+	var panel = Ui.crear_panel_tarjeta()
 	var hbox  = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", 12)
 
 	var icon = _crear_icono(icono_ruta)
 	if not desbloqueado:
@@ -167,7 +204,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 
 	var titulo = Label.new()
 	var btn    = Button.new()
-	btn.custom_minimum_size = Vector2(130, 0)
+	btn.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
 
 	if desbloqueado:
 		var al_maximo: bool = GameManager.esta_nivel_maximo(nivel)
@@ -182,7 +219,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 			info.text = "+%.1f/s" % produccion
 		else:
 			info.text = "+%.1f/s  |  💵 %s" % [produccion, Utilidades.formatear_numero(coste_fichas)]
-		info.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
+		info.add_theme_color_override("font_color", Ui.COLOR_TEXTO_OK)
 		vbox.add_child(titulo)
 		vbox.add_child(info)
 
@@ -195,7 +232,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 			btn.pressed.connect(_on_mejorar.bind(id))
 	else:
 		titulo.text = "🔒 %s" % nombre
-		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		titulo.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		vbox.add_child(titulo)
 
 		var info_hbox = HBoxContainer.new()
@@ -206,7 +243,7 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
 
-		info_hbox.add_child(_crear_icono_token(Vector2(34, 34)))
+		info_hbox.add_child(_crear_icono_token(Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)))
 
 		vbox.add_child(info_hbox)
 		btn.text     = tr("COMUN_DESBLOQUEAR")
@@ -234,9 +271,9 @@ func _tarjeta_entrenador() -> void:
 			GameManager.coste_entrenador(), "entrenador")
 		return
 
-	var panel = PanelContainer.new()
+	var panel = Ui.crear_panel_tarjeta()
 	var hbox  = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", 12)
 
 	var icon = _crear_icono("res://assets/images/icons_entrenador.png")
 	icon.modulate = Color(0.6, 0.6, 0.6)
@@ -246,14 +283,14 @@ func _tarjeta_entrenador() -> void:
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var btn = Button.new()
-	btn.custom_minimum_size = Vector2(130, 0)
+	btn.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
 
 	if not GameManager.entrenador_desbloqueable_por_division():
 		# Estado 1: bloqueado por progreso, no por precio. Sin botón —
 		# no hay nada que pulsar todavía, solo mostramos el requisito.
 		var titulo = Label.new()
 		titulo.text = "🔒 %s" % tr("ESTADIO_NOMBRE_ENTRENADOR")
-		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		titulo.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		vbox.add_child(titulo)
 
 		# El nombre de la división sale de nombre_division_por_nivel(), que
@@ -264,7 +301,7 @@ func _tarjeta_entrenador() -> void:
 		info.text = tr("ESTADIO_ENTRENADOR_REQUISITO").format({
 			"division": GameManager.nombre_division_por_nivel(GameManager.DIVISION_DESBLOQUEO_ENTRENADOR)
 		})
-		info.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		info.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		vbox.add_child(info)
 
 		btn.text     = tr("ESTADIO_BOTON_BLOQUEADO")
@@ -273,7 +310,7 @@ func _tarjeta_entrenador() -> void:
 		# Estado 2: ya puedes desbloquearlo, pagando fichas + tokens a la vez.
 		var titulo = Label.new()
 		titulo.text = "🔒 %s" % tr("ESTADIO_NOMBRE_ENTRENADOR")
-		titulo.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+		titulo.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		vbox.add_child(titulo)
 
 		var info_hbox = HBoxContainer.new()
@@ -291,7 +328,7 @@ func _tarjeta_entrenador() -> void:
 		info_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 		info_hbox.add_child(info_lbl)
 		if not es_gratis:
-			info_hbox.add_child(_crear_icono_token(Vector2(22, 22)))
+			info_hbox.add_child(_crear_icono_token(Vector2(Ui.ICONO_TOKEN_PEQUENO, Ui.ICONO_TOKEN_PEQUENO)))
 
 		vbox.add_child(info_hbox)
 
@@ -434,6 +471,7 @@ func _mostrar_aviso_relleno(nombre_edificio: String, faltan: float, tokens_total
 		}),
 		tr("ESTADIO_RELLENO_OFERTA_UNO" if tokens_total == 1 else "ESTADIO_RELLENO_OFERTA").format({"n": tokens_total})
 	]
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
 	dialogo.get_ok_button().text     = tr("ESTADIO_RELLENO_PAGAR_UNO" if tokens_total == 1 else "ESTADIO_RELLENO_PAGAR").format({"n": tokens_total})
 	dialogo.get_cancel_button().text = tr("ESTADIO_RELLENO_ESPERAR")
 	dialogo.confirmed.connect(func():
@@ -487,9 +525,11 @@ func _mostrar_notificacion_hito(edificio: String, nivel: int, tokens_ganados: in
 		"tokens":   tokens_ganados
 	})
 	lbl.add_theme_color_override("font_color", Color(1, 1, 1))
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(lbl)
 
-	hbox.add_child(_crear_icono_token(Vector2(34, 34)))
+	hbox.add_child(_crear_icono_token(Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)))
 
 	panel.add_child(hbox)
 	edificios_container.add_child(panel)

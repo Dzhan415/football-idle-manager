@@ -77,12 +77,52 @@ extends Control
 
 
 func _ready() -> void:
+	_ajustar_diseno()
 	GameManager.partido_jugado.connect(_on_partido_jugado)
 	GameManager.temporada_finalizada.connect(_on_temporada_finalizada)
 	GameManager.prestigio_realizado.connect(_on_prestigio_realizado)
 	GameManager.copa_partido_jugado.connect(_on_copa_partido_jugado)
 	GameManager.idioma_cambiado.connect(_on_idioma_cambiado)
 	_aplicar_textos_estaticos()
+
+
+# Ajustes de diseño hechos por código para no tocar la escena (.tscn):
+#  - margen alrededor de todo el contenido (antes tocaba los bordes),
+#  - títulos con la tipografía y colores del resto del juego,
+#  - tablas de datos: la etiqueta ocupa el espacio libre y el valor queda
+#    pegado a la derecha (antes el valor se pegaba a la etiqueta:
+#    "Partidos empatados 0"), con más aire entre filas.
+func _ajustar_diseno() -> void:
+	var scroll: ScrollContainer = $ScrollContainer
+	var vbox: VBoxContainer = $ScrollContainer/VBoxContainer
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	Ui.mover_a_margen(vbox, scroll)
+	vbox.add_theme_constant_override("separation", Ui.SEPARACION)
+
+	for titulo: Label in [lbl_titulo_temporada, lbl_titulo_historial]:
+		titulo.add_theme_font_override("font", Ui.FUENTE_TITULOS)
+		titulo.add_theme_font_size_override("font_size", Ui.FUENTE_TITULO)
+		titulo.add_theme_color_override("font_color", Ui.COLOR_DORADO)
+	for sub: Label in [lbl_subtitulo_temporada_liga, lbl_subtitulo_temporada_copa,
+			lbl_subtitulo_historial_liga, lbl_subtitulo_historial_copa]:
+		sub.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+		sub.add_theme_color_override("font_color", Color(0.62, 0.92, 0.70))
+
+	for grid: GridContainer in vbox.find_children("*", "GridContainer", true, false):
+		grid.add_theme_constant_override("h_separation", 16)
+		grid.add_theme_constant_override("v_separation", 10)
+		var hijos: Array[Node] = grid.get_children()
+		for i in range(hijos.size()):
+			var etiqueta := hijos[i] as Label
+			if etiqueta == null:
+				continue
+			if i % 2 == 0:
+				etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				etiqueta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				etiqueta.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+			else:
+				etiqueta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				etiqueta.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 
 # Pone (o vuelve a poner, tras un cambio de idioma) los textos fijos de

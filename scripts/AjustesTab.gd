@@ -10,6 +10,14 @@ extends PanelContainer
 const CODIGOS_IDIOMA: Array[String] = ["es", "en", "pt_BR"]
 
 func _ready() -> void:
+	# Margen y scroll (antes el contenido tocaba los bordes de la pantalla).
+	Ui.mover_a_scroll(vbox, self)
+	vbox.add_theme_constant_override("separation", Ui.SEPARACION)
+	titulo_label.add_theme_font_override("font", Ui.FUENTE_TITULOS)
+	titulo_label.add_theme_font_size_override("font_size", Ui.FUENTE_TITULO)
+	titulo_label.add_theme_color_override("font_color", Ui.COLOR_DORADO)
+	idioma_label.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+
 	_aplicar_textos_estaticos()
 
 	# Los nombres de idioma NUNCA se traducen: cada uno se muestra

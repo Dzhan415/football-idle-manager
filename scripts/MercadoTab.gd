@@ -14,13 +14,20 @@ extends PanelContainer
 # condiciones en GameManager.aviso_tope_overall(); oculto si no hay aviso.
 var aviso_label: Label
 
+# Las tarjetas se reconstruyen enteras. Antes, un solo "Fichar" disparaba 2-3
+# reconstrucciones (mercado_actualizado + overall_actualizado + ...) aunque la
+# pestaña estuviera oculta. Ahora: se anota que hay cambios, se reconstruye UNA
+# vez por frame y solo si la pestaña se ve (si no, al volver a mostrarla).
+var _ui_sucia: bool = false
+var _ui_diferida: bool = false
+
 var jugadores_botones: Array = []  # [{ "boton": Button, "precio": int }]
 var premium_botones: Array   = []  # [{ "boton": Button, "precio_tokens": int, "precio_fichas": int }]
 
 # Tamaño estándar de los iconos de token en esta pestaña (mismo criterio
 # que el icono de "Desbloquear" en EstadioTab, para que no varíe según
 # el sitio en el que se use).
-const TAMANO_ICONO_TOKEN: Vector2 = Vector2(34, 34)
+const TAMANO_ICONO_TOKEN: Vector2 = Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)
 
 # ── Rotación forzada ─────────────────────────────────────────────────────────
 var rotacion_premium_label: Label
@@ -34,14 +41,22 @@ var dialogo_confirmar: ConfirmationDialog
 var mercado_a_rotar: String = ""  # "normal" | "premium" | "hueco"
 
 func _ready() -> void:
+	# Esta pestaña no tenía scroll: con botones de tamaño táctil el Mercado
+	# Premium quedaba cortado. Se reubica el VBox de la escena en margen + scroll.
+	Ui.mover_a_scroll(vbox, self)
+	vbox.add_theme_constant_override("separation", Ui.SEPARACION)
+	visibility_changed.connect(_on_visibilidad_cambiada)
+
 	# El texto de overall_label es ahora más largo que antes (apunta a
 	# Plantilla en vez de repetir el desglose) — autowrap evita que se
 	# corte o se salga del ancho fijo que ya tenía el Label en la escena.
 	overall_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	rotacion_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	premium_titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	aviso_label = Label.new()
 	aviso_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	aviso_label.add_theme_font_size_override("font_size", 13)
+	aviso_label.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	aviso_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
 	aviso_label.visible = false
 	vbox.add_child(aviso_label)
@@ -50,14 +65,14 @@ func _ready() -> void:
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
 	style.set_corner_radius_all(8)
-	style.content_margin_left   = 12
-	style.content_margin_right  = 12
-	style.content_margin_top    = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left   = 0
+	style.content_margin_right  = 0
+	style.content_margin_top    = 0
+	style.content_margin_bottom = 0
 	add_theme_stylebox_override("panel", style)
 
 	GameManager.mercado_actualizado.connect(_actualizar_ui)
-	GameManager.mercado_premium_actualizado.connect(_construir_tarjetas_premium)
+	GameManager.mercado_premium_actualizado.connect(_actualizar_ui)
 	GameManager.overall_actualizado.connect(_on_overall_actualizado)
 	GameManager.fichas_actualizadas.connect(_on_fichas_actualizadas)
 	GameManager.tokens_actualizados.connect(_on_tokens_actualizados)
@@ -123,6 +138,24 @@ func _actualizar_aviso_tope() -> void:
 	aviso_label.visible = aviso != ""
 
 func _actualizar_ui() -> void:
+	_ui_sucia = true
+	if not is_visible_in_tree() or _ui_diferida:
+		return
+	_ui_diferida = true
+	_reconstruir_ui.call_deferred()
+
+
+func _on_visibilidad_cambiada() -> void:
+	if is_visible_in_tree() and _ui_sucia and not _ui_diferida:
+		_ui_diferida = true
+		_reconstruir_ui.call_deferred()
+
+
+func _reconstruir_ui() -> void:
+	_ui_diferida = false
+	if not _ui_sucia or not is_visible_in_tree():
+		return
+	_ui_sucia = false
 	# Bloque post-v0.7.0 — este texto llevaba un desglose manual
 	# "(X + Entrenador)" que se quedó desactualizado al añadir el bono de
 	# Entrenamiento de Plantilla (el número ya lo incluía, pero el texto
@@ -186,7 +219,7 @@ func _construir_ui_rotacion_forzada() -> void:
 	var fila_hueco := _crear_fila_rotacion()
 	fila_hueco_premium  = fila_hueco["fila"]
 	boton_hueco_premium = fila_hueco["boton"]
-	boton_hueco_premium.custom_minimum_size = Vector2(150, 36)
+	boton_hueco_premium.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
 	fila_hueco["costo_lbl"].text = str(GameManager.COSTE_TOKEN_HUECO_PREMIUM)
 	boton_hueco_premium.pressed.connect(_on_boton_hueco_premium_pressed)
 	vbox.add_child(fila_hueco_premium)
@@ -194,6 +227,7 @@ func _construir_ui_rotacion_forzada() -> void:
 
 	# ── Popup de confirmación compartido por los dos botones ────────────────
 	dialogo_confirmar = ConfirmationDialog.new()
+	Ui.preparar_dialogo_texto(dialogo_confirmar, get_viewport().get_visible_rect().size.x)
 	dialogo_confirmar.confirmed.connect(_on_confirmar_rotacion)
 	add_child(dialogo_confirmar)
 
@@ -209,10 +243,12 @@ func _crear_fila_rotacion() -> Dictionary:
 
 	var costo_lbl = Label.new()
 	costo_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	costo_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fila.add_child(costo_lbl)
 
 	var boton = Button.new()
-	boton.custom_minimum_size = Vector2(120, 36)
+	boton.theme_type_variation = &"BotonCompacto"
+	boton.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
 	fila.add_child(boton)
 
 	return {"fila": fila, "boton": boton, "costo_lbl": costo_lbl}
@@ -297,15 +333,7 @@ func _actualizar_cuenta_atras() -> void:
 # Mercado quedaban sueltas dentro del VBoxContainer, sin recuadro ni
 # separación visual — de ahí la sensación de "todo apretado".
 func _envolver_tarjeta(tarjeta: HBoxContainer) -> PanelContainer:
-	var panel = PanelContainer.new()
-	var margen = MarginContainer.new()
-	margen.add_theme_constant_override("margin_left", 10)
-	margen.add_theme_constant_override("margin_right", 10)
-	margen.add_theme_constant_override("margin_top", 8)
-	margen.add_theme_constant_override("margin_bottom", 8)
-	margen.add_child(tarjeta)
-	panel.add_child(margen)
-	return panel
+	return Ui.envolver_tarjeta(tarjeta)
 
 func _construir_tarjetas() -> void:
 	for child in jugadores_container.get_children():
@@ -320,7 +348,7 @@ func _construir_tarjetas() -> void:
 
 		var icon = TextureRect.new()
 		icon.texture              = load("res://assets/images/ball.png")
-		icon.custom_minimum_size  = Vector2(64, 64)
+		icon.custom_minimum_size  = Vector2(72, 72)
 		icon.stretch_mode         = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.expand_mode          = TextureRect.EXPAND_IGNORE_SIZE
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -328,7 +356,7 @@ func _construir_tarjetas() -> void:
 
 		var lbl = Label.new()
 		lbl.text = tr("MERCADO_VACIO_TITULO")
-		lbl.add_theme_font_size_override("font_size", 20)
+		lbl.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
 		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -336,8 +364,8 @@ func _construir_tarjetas() -> void:
 
 		var sub_lbl = Label.new()
 		sub_lbl.text = tr("MERCADO_VACIO_SUBTITULO")
-		sub_lbl.add_theme_font_size_override("font_size", 14)
-		sub_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+		sub_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
+		sub_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		sub_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_container.add_child(sub_lbl)
@@ -357,7 +385,7 @@ func _construir_tarjetas_premium() -> void:
 	if GameManager.mercado_premium.is_empty():
 		var lbl = Label.new()
 		lbl.text                  = tr("MERCADO_PREMIUM_VACIO")
-		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+		lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
 		lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		premium_container.add_child(lbl)
@@ -369,26 +397,22 @@ func _construir_tarjetas_premium() -> void:
 
 func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	var tarjeta = HBoxContainer.new()
-	tarjeta.add_theme_constant_override("separation", 8)
+	tarjeta.add_theme_constant_override("separation", Ui.SEPARACION_FILA)
 	tarjeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	# Nombre y rareza apilados (antes eran dos columnas y el nombre se cortaba).
+	var columna_nombre := VBoxContainer.new()
+	columna_nombre.add_theme_constant_override("separation", 0)
+	columna_nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columna_nombre.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
+	tarjeta.add_child(columna_nombre)
 
 	var nombre_lbl = Label.new()
 	nombre_lbl.text                  = jugador["nombre"]
-	nombre_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nombre_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
-	nombre_lbl.clip_text                  = true
-	nombre_lbl.text_overrun_behavior      = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nombre_lbl.custom_minimum_size.x      = 60
-	tarjeta.add_child(nombre_lbl)
-
-	var overall_lbl = Label.new()
-	overall_lbl.text = "OVR %d" % int(jugador["overall"])
-	overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
-	overall_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	overall_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
-	overall_lbl.custom_minimum_size.x = 60
-	overall_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
-	tarjeta.add_child(overall_lbl)
+	nombre_lbl.clip_text             = true
+	nombre_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nombre_lbl.custom_minimum_size.x = 60
+	columna_nombre.add_child(nombre_lbl)
 
 	# Rareza (Bloque 4.75): color distinto según Normal/Destacado/Estrella,
 	# para que se distinga de un vistazo sin tener que leer el texto.
@@ -397,18 +421,24 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	var rareza: String = jugador.get("rareza", "Normal")
 	var rareza_lbl = Label.new()
 	rareza_lbl.text = GameManager.nombre_rareza(rareza)
-	rareza_lbl.add_theme_font_size_override("font_size", 11)
-	rareza_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rareza_lbl.custom_minimum_size.x = 60
-	rareza_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
+	rareza_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_MINI)
+	rareza_lbl.clip_text = true
+	rareza_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	match rareza:
 		"Estrella":
 			rareza_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
 		"Destacado":
 			rareza_lbl.add_theme_color_override("font_color", Color(0.4, 0.8, 1.0))
 		_:
-			rareza_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
-	tarjeta.add_child(rareza_lbl)
+			rareza_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+	columna_nombre.add_child(rareza_lbl)
+
+	var overall_lbl = Label.new()
+	overall_lbl.text = "OVR %d" % int(jugador["overall"])
+	overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.0))
+	overall_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	overall_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
+	tarjeta.add_child(overall_lbl)
 
 	# Precio dual: tokens arriba, fichas debajo. Centrado verticalmente
 	# respecto al resto de la fila (antes se quedaba pegado arriba).
@@ -420,17 +450,17 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 	var fila_tokens = HBoxContainer.new()
 	fila_tokens.add_theme_constant_override("separation", 4)
 	fila_tokens.alignment = BoxContainer.ALIGNMENT_CENTER
-	fila_tokens.add_child(_crear_icono_token())
+	fila_tokens.add_child(_crear_icono_token(Vector2(Ui.ICONO_TOKEN_PEQUENO, Ui.ICONO_TOKEN_PEQUENO)))
 
 	var precio_tokens_lbl = Label.new()
 	precio_tokens_lbl.text = str(int(jugador["precio_tokens"]))
-	precio_tokens_lbl.add_theme_font_size_override("font_size", 13)
+	precio_tokens_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	fila_tokens.add_child(precio_tokens_lbl)
 	precio_container.add_child(fila_tokens)
 
 	var precio_fichas_lbl = Label.new()
 	precio_fichas_lbl.text = "💵 %s" % Utilidades.formatear_numero(jugador["precio_fichas"])
-	precio_fichas_lbl.add_theme_font_size_override("font_size", 13)
+	precio_fichas_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
 	precio_fichas_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	precio_container.add_child(precio_fichas_lbl)
 
@@ -442,7 +472,7 @@ func _crear_tarjeta_premium(jugador: Dictionary, indice: int) -> HBoxContainer:
 		GameManager.tokens < jugador["precio_tokens"]
 		or GameManager.fichas < jugador["precio_fichas"]
 	)
-	boton.custom_minimum_size     = Vector2(84, 36)
+	boton.custom_minimum_size     = Vector2(Ui.ANCHO_BOTON_CORTO, 0)
 	boton.size_flags_horizontal   = Control.SIZE_SHRINK_END
 	boton.size_flags_vertical     = Control.SIZE_SHRINK_CENTER
 	boton.pressed.connect(_on_fichar_premium_pressed.bind(indice))
@@ -461,15 +491,16 @@ func _on_fichar_premium_pressed(indice: int) -> void:
 
 func _crear_tarjeta(jugador: Dictionary, indice: int) -> HBoxContainer:
 	var tarjeta = HBoxContainer.new()
-	tarjeta.add_theme_constant_override("separation", 8)
+	tarjeta.add_theme_constant_override("separation", Ui.SEPARACION_FILA)
 	tarjeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var nombre_lbl = Label.new()
 	nombre_lbl.text                  = jugador["nombre"]
 	nombre_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nombre_lbl.clip_text                  = true
-	nombre_lbl.text_overrun_behavior      = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nombre_lbl.custom_minimum_size.x      = 60
+	nombre_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
+	nombre_lbl.clip_text             = true
+	nombre_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nombre_lbl.custom_minimum_size.x = 60
 	tarjeta.add_child(nombre_lbl)
 
 	var overall_lbl = Label.new()
@@ -479,23 +510,23 @@ func _crear_tarjeta(jugador: Dictionary, indice: int) -> HBoxContainer:
 	elif jugador["overall"] == GameManager.overall_equipo:
 		overall_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 0.4))
 	else:
-		overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.4))
+		overall_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 	overall_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	overall_lbl.custom_minimum_size.x = 60
-	overall_lbl.horizontal_alignment  = HORIZONTAL_ALIGNMENT_CENTER
+	overall_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
 	tarjeta.add_child(overall_lbl)
 
 	var precio_lbl = Label.new()
 	precio_lbl.text = "💵 %d" % int(jugador["precio"])
 	precio_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	precio_lbl.custom_minimum_size.x = 70
+	precio_lbl.size_flags_vertical   = Control.SIZE_SHRINK_CENTER
 	tarjeta.add_child(precio_lbl)
 
 	var boton = Button.new()
 	boton.text     = tr("MERCADO_BOTON_FICHAR")
 	boton.disabled = GameManager.fichas < jugador["precio"]
-	boton.custom_minimum_size     = Vector2(84, 36)
+	boton.custom_minimum_size     = Vector2(Ui.ANCHO_BOTON_CORTO, 0)
 	boton.size_flags_horizontal   = Control.SIZE_SHRINK_END
+	boton.size_flags_vertical     = Control.SIZE_SHRINK_CENTER
 	boton.pressed.connect(_on_fichar_pressed.bind(indice))
 	tarjeta.add_child(boton)
 
