@@ -227,7 +227,6 @@ func _construir_ui_rotacion_forzada() -> void:
 
 	# ── Popup de confirmación compartido por los dos botones ────────────────
 	dialogo_confirmar = ConfirmationDialog.new()
-	Ui.preparar_dialogo_texto(dialogo_confirmar, get_viewport().get_visible_rect().size.x)
 	dialogo_confirmar.confirmed.connect(_on_confirmar_rotacion)
 	add_child(dialogo_confirmar)
 
@@ -256,6 +255,15 @@ func _crear_fila_rotacion() -> Dictionary:
 # El diálogo es modal, así que el idioma no puede cambiar con él abierto: su
 # texto se compone aquí, al pulsar, con 2 claves unidas por "\n" (en vez de una
 # sola clave con salto de línea dentro de la celda del CSV).
+# El ancho del texto se calcula AL ABRIR, no al crear el diálogo: el _ready de
+# esta pestaña corre antes que el de Main, cuando la escala aún no está aplicada
+# y el viewport mide 720 en vez de ~523. reset_size() hace que se centre bien
+# también la primera vez.
+func _abrir_dialogo() -> void:
+	Ui.preparar_dialogo_texto(dialogo_confirmar, get_viewport().get_visible_rect().size.x)
+	dialogo_confirmar.reset_size()
+	dialogo_confirmar.popup_centered()
+
 func _on_boton_rotar_normal_pressed() -> void:
 	mercado_a_rotar = "normal"
 	var coste: int = GameManager.coste_rotacion_mercado()
@@ -263,7 +271,7 @@ func _on_boton_rotar_normal_pressed() -> void:
 		tr("MERCADO_ROTAR_PREGUNTA"),
 		tr("MERCADO_ROTAR_COSTE").format({"n": coste})
 	]
-	dialogo_confirmar.popup_centered()
+	_abrir_dialogo()
 
 func _on_boton_rotar_premium_pressed() -> void:
 	mercado_a_rotar = "premium"
@@ -272,7 +280,7 @@ func _on_boton_rotar_premium_pressed() -> void:
 		tr("MERCADO_ROTAR_PREGUNTA_PREMIUM"),
 		tr("MERCADO_ROTAR_COSTE").format({"n": coste})
 	]
-	dialogo_confirmar.popup_centered()
+	_abrir_dialogo()
 
 func _on_boton_hueco_premium_pressed() -> void:
 	mercado_a_rotar = "hueco"
@@ -280,7 +288,7 @@ func _on_boton_hueco_premium_pressed() -> void:
 		tr("MERCADO_HUECO_PREGUNTA"),
 		tr("MERCADO_ROTAR_COSTE").format({"n": GameManager.COSTE_TOKEN_HUECO_PREMIUM})
 	]
-	dialogo_confirmar.popup_centered()
+	_abrir_dialogo()
 
 func _on_confirmar_rotacion() -> void:
 	if mercado_a_rotar == "normal":
