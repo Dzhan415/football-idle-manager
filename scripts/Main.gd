@@ -6,7 +6,7 @@ extends Node
 
 # Tamaño consistente con el resto del juego (mismo criterio que
 # los demás iconos de moneda).
-const TAMANO_ICONO_TOKEN: Vector2 = Vector2(30, 30)
+const TAMANO_ICONO_TOKEN: Vector2 = Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)
 
 # ── Tutorial ───────────────────────────────────────────────────────────────
 # Clave del mensaje de cada pestaña, en el MISMO orden que el TabContainer:
@@ -28,6 +28,11 @@ const CLAVES_TITULO_PESTANA: Array[String] = [
 
 var _tabs: TabContainer
 var _dialogo_ayuda: AcceptDialog
+
+# Barra de navegación propia (pestañas del mismo ancho). Ver BarraNavegacion.gd.
+var _nav: BarraNavegacion
+# Estilo del TopBar, copiado para poder sumarle el margen de la barra de estado.
+var _estilo_topbar: StyleBoxFlat
 
 # ── Manual (Bloque 5) ───────────────────────────────────────────────────────
 # Secciones del Manual completo. Cada sección guarda su id (identificador
@@ -158,6 +163,7 @@ func _numeros_manual() -> Dictionary:
 	}
 
 var _manual_panel: Control
+var _manual_margen: MarginContainer
 var _manual_titulo: Label
 var _manual_boton_volver: Button
 var _manual_label_contenido: Label
@@ -166,6 +172,10 @@ var _manual_botones_seccion: Dictionary = {}
 var _manual_seccion_actual: String = ""
 
 func _ready() -> void:
+	# Escala por dispositivo ANTES de construir nada (ver Ui.gd).
+	Ui.aplicar_escala(get_window())
+	get_window().size_changed.connect(_on_ventana_redimensionada)
+
 	GameManager.fichas_actualizadas.connect(_on_fichas_actualizadas)
 	GameManager.produccion_actualizada.connect(_on_produccion_actualizada)
 	GameManager.boost_actualizado.connect(_actualizar_fps_label)
@@ -177,9 +187,109 @@ func _ready() -> void:
 	_mostrar_offline_earnings()
 	_ajustar_icono_token_topbar()
 	fps_label.add_theme_color_override("font_color", Color("#F4C430"))
+	_configurar_topbar()
 	_iniciar_tutorial()
 	_crear_boton_ayuda()
 	_construir_manual()
+	_aplicar_zona_segura()
+
+	# Copa aparece al primer prestigio (CopaTab la oculta/muestra): la barra
+	# tiene que repartir el ancho entre las pestañas que haya en cada momento.
+	# Ganancias por haber dejado la app en segundo plano SIN que Android la
+	# matara (el cálculo está en GameManager.acreditar_ausencia()).
+	GameManager.offline_earnings_recibidas.connect(func(_f, _s): _mostrar_offline_earnings())
+	GameManager.copa_desbloqueada.connect(_refrescar_nav_diferido)
+	GameManager.prestigio_realizado.connect(func(_n): _refrescar_nav_diferido())
+
+
+# Al volver de segundo plano Android puede haber cambiado la zona segura
+# (rotación, barra de gestos...). Se recalcula.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_aplicar_zona_segura()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_atras()
+
+
+# Botón "atrás" de Android. Requiere application/config/quit_on_go_back=false
+# en project.godot (si no, Godot cierra la app antes de llegar aquí).
+# Orden: Manual → popup abierto → volver a Club → (ya en Club) guardar y salir.
+func _on_atras() -> void:
+	if _manual_panel != null and _manual_panel.visible:
+		_cerrar_manual()
+		return
+	for nodo in get_tree().root.find_children("*", "AcceptDialog", true, false):
+		var dialogo := nodo as AcceptDialog
+		if dialogo != null and dialogo.visible:
+			# canceled hace lo mismo que la "×": quien lo escucha libera el popup.
+			dialogo.canceled.emit()
+			dialogo.hide()
+			return
+	if _tabs != null and _tabs.current_tab != 0:
+		_tabs.current_tab = 0
+		return
+	GameManager.guardar()
+	get_tree().quit()
+
+
+func _on_ventana_redimensionada() -> void:
+	Ui.aplicar_escala(get_window())
+	_aplicar_zona_segura()
+
+
+# call_deferred: CopaTab cambia la visibilidad en SU manejador de la señal, y
+# así la barra se repinta cuando ya está hecho, sin depender del orden.
+func _refrescar_nav_diferido() -> void:
+	if _nav != null:
+		_nav.refrescar.call_deferred()
+
+
+# HUD de arriba: textos más grandes, producción ocupando el hueco central y
+# tokens + "?" pegados a la derecha.
+func _configurar_topbar() -> void:
+	fichas_label.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+	fps_label.add_theme_font_size_override("font_size", Ui.FUENTE_CUERPO)
+	tokens_label.add_theme_font_size_override("font_size", Ui.FUENTE_SUBTITULO)
+	fps_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var caja: Control = get_node_or_null("CanvasLayer/UI/TopBar/HBoxContainer")
+	if caja != null:
+		caja.add_theme_constant_override("separation", 12)
+		caja.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# Sin hueco entre HUD, barra de navegación y contenido (el tema global pone
+	# 8 px de separación por defecto y dejaba ver el fondo entre las piezas).
+	var ui_raiz: Control = get_node_or_null("CanvasLayer/UI")
+	if ui_raiz != null:
+		ui_raiz.add_theme_constant_override("separation", 0)
+	var topbar: PanelContainer = get_node_or_null("CanvasLayer/UI/TopBar")
+	if topbar != null:
+		var base := topbar.get_theme_stylebox("panel") as StyleBoxFlat
+		if base != null:
+			_estilo_topbar = base.duplicate()
+			_estilo_topbar.content_margin_left = Ui.MARGEN_PANTALLA
+			_estilo_topbar.content_margin_right = Ui.MARGEN_PANTALLA
+			_estilo_topbar.content_margin_top = 8
+			_estilo_topbar.content_margin_bottom = 8
+			topbar.add_theme_stylebox_override("panel", _estilo_topbar)
+
+
+# Aplica la zona segura (barra de estado, muescas, barra de gestos): el HUD
+# empieza debajo de la barra de estado, pero su fondo la cubre.
+func _aplicar_zona_segura() -> void:
+	var m: Dictionary = Ui.margenes_seguros(get_window())
+	var ui: Control = get_node_or_null("CanvasLayer/UI")
+	if ui != null:
+		ui.offset_left = m["left"]
+		ui.offset_right = -m["right"]
+		ui.offset_bottom = -m["bottom"]
+		ui.offset_top = 0.0
+	if _estilo_topbar != null:
+		_estilo_topbar.content_margin_top = 8.0 + m["top"]
+	if _manual_margen != null:
+		_manual_margen.add_theme_constant_override("margin_top", 16 + int(m["top"]))
+		_manual_margen.add_theme_constant_override("margin_bottom", 16 + int(m["bottom"]))
+		_manual_margen.add_theme_constant_override("margin_left", 16 + int(m["left"]))
+		_manual_margen.add_theme_constant_override("margin_right", 16 + int(m["right"]))
 
 func _on_fichas_actualizadas(cantidad: float) -> void:
 	fichas_label.text = "💵 " + Utilidades.formatear_numero(cantidad)
@@ -217,6 +327,8 @@ func _aplicar_titulos_pestanas() -> void:
 	var total: int = mini(_tabs.get_tab_count(), CLAVES_TITULO_PESTANA.size())
 	for i in range(total):
 		_tabs.set_tab_title(i, tr(CLAVES_TITULO_PESTANA[i]))
+	if _nav != null:
+		_nav.refrescar()
 
 # ── Tutorial ───────────────────────────────────────────────────────────────
 func _iniciar_tutorial() -> void:
@@ -227,6 +339,7 @@ func _iniciar_tutorial() -> void:
 		return
 	_tabs = encontrados[0]
 	_tabs.tab_changed.connect(_on_tab_changed)
+	_crear_barra_navegacion()
 	# Antes del await de la intro, para que los títulos salgan traducidos
 	# desde el primer frame.
 	_aplicar_titulos_pestanas()
@@ -241,6 +354,19 @@ func _iniciar_tutorial() -> void:
 
 func _on_tab_changed(indice: int) -> void:
 	_mostrar_tutorial_de_pestana(indice)
+
+
+# Crea la barra de navegación y la coloca justo encima (o debajo) del
+# TabContainer, dentro del mismo VBox "UI".
+func _crear_barra_navegacion() -> void:
+	var ui: Node = _tabs.get_parent()
+	_nav = BarraNavegacion.new()
+	ui.add_child(_nav)
+	if Ui.NAV_ABAJO:
+		ui.move_child(_nav, ui.get_child_count() - 1)
+	else:
+		ui.move_child(_nav, _tabs.get_index())
+	_nav.configurar(_tabs)
 
 func _mostrar_tutorial_de_pestana(indice: int) -> void:
 	if indice < 0 or indice >= CLAVES_POR_PESTANA.size():
@@ -261,7 +387,9 @@ func _crear_boton_ayuda() -> void:
 		return
 	var boton := Button.new()
 	boton.text = "?"
-	boton.custom_minimum_size = Vector2(36, 0)
+	boton.theme_type_variation = &"BotonCompacto"
+	boton.custom_minimum_size = Vector2(Ui.ALTO_BOTON, Ui.ALTO_BOTON)
+	boton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	boton.pressed.connect(_on_ayuda_pulsada)
 	contenedor.add_child(boton)
 
@@ -309,50 +437,49 @@ func _construir_manual() -> void:
 
 	var margen := MarginContainer.new()
 	margen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margen.add_theme_constant_override("margin_left", 24)
-	margen.add_theme_constant_override("margin_right", 24)
-	margen.add_theme_constant_override("margin_top", 24)
-	margen.add_theme_constant_override("margin_bottom", 24)
+	_manual_margen = margen
 	_manual_panel.add_child(margen)
 
 	var vertical := VBoxContainer.new()
-	vertical.add_theme_constant_override("separation", 16)
+	vertical.add_theme_constant_override("separation", 14)
 	margen.add_child(vertical)
 
 	# Cabecera: título + botón "Volver".
 	var cabecera := HBoxContainer.new()
 	vertical.add_child(cabecera)
 	_manual_titulo = Label.new()
-	_manual_titulo.add_theme_font_size_override("font_size", 22)
+	_manual_titulo.add_theme_font_size_override("font_size", Ui.FUENTE_TITULO)
+	_manual_titulo.add_theme_font_override("font", Ui.FUENTE_TITULOS)
+	_manual_titulo.add_theme_color_override("font_color", Ui.COLOR_DORADO)
+	_manual_titulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_manual_titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cabecera.add_child(_manual_titulo)
 	_manual_boton_volver = Button.new()
 	_manual_boton_volver.pressed.connect(_cerrar_manual)
 	cabecera.add_child(_manual_boton_volver)
 
-	# Cuerpo: barra lateral de secciones + texto de la sección elegida.
-	var cuerpo := HBoxContainer.new()
-	cuerpo.add_theme_constant_override("separation", 24)
-	cuerpo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vertical.add_child(cuerpo)
-
-	var barra_lateral := VBoxContainer.new()
-	barra_lateral.custom_minimum_size = Vector2(160, 0)
-	cuerpo.add_child(barra_lateral)
+	# Secciones en una fila que salta de línea si no caben (antes era una barra
+	# lateral fija de 160 px que dejaba poco ancho para el texto en el móvil).
+	var barra_secciones := HFlowContainer.new()
+	barra_secciones.add_theme_constant_override("h_separation", 8)
+	barra_secciones.add_theme_constant_override("v_separation", 8)
+	vertical.add_child(barra_secciones)
 	for seccion: Dictionary in SECCIONES_MANUAL:
 		var boton_seccion := Button.new()
+		boton_seccion.theme_type_variation = &"BotonCompacto"
 		boton_seccion.toggle_mode = true
 		# La clave se captura en el lambda para saber qué sección abrir,
 		# aunque el bucle siga avanzando.
 		var id_seccion: String = seccion["id"]
 		boton_seccion.pressed.connect(func(): _mostrar_seccion_manual(id_seccion))
-		barra_lateral.add_child(boton_seccion)
+		barra_secciones.add_child(boton_seccion)
 		_manual_botones_seccion[id_seccion] = boton_seccion
 
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical   = Control.SIZE_EXPAND_FILL
-	cuerpo.add_child(scroll)
+	vertical.add_child(scroll)
 
 	# El scroll necesita un único hijo directo: un contenedor que a su vez
 	# aloja el texto (Prestigio/Economía) y la tabla (Divisiones), y se
@@ -368,8 +495,8 @@ func _construir_manual() -> void:
 
 	_manual_grid_divisiones = GridContainer.new()
 	_manual_grid_divisiones.columns = 3
-	_manual_grid_divisiones.add_theme_constant_override("h_separation", 24)
-	_manual_grid_divisiones.add_theme_constant_override("v_separation", 6)
+	_manual_grid_divisiones.add_theme_constant_override("h_separation", 14)
+	_manual_grid_divisiones.add_theme_constant_override("v_separation", 10)
 	_manual_grid_divisiones.visible = false
 	contenido.add_child(_manual_grid_divisiones)
 
@@ -458,6 +585,7 @@ func _texto_seccion_manual(id_seccion: String) -> String:
 # abierta.
 func _rellenar_tabla_divisiones() -> void:
 	for hijo in _manual_grid_divisiones.get_children():
+		_manual_grid_divisiones.remove_child(hijo)
 		hijo.queue_free()
 
 	var bonus_prestigio: int = GameManager.nivel_prestigio * GameManager.BONUS_OVR_POR_PRESTIGIO
@@ -484,8 +612,16 @@ func _rellenar_tabla_divisiones() -> void:
 func _agregar_celda_divisiones(texto: String, resaltado: bool, cabecera: bool) -> void:
 	var etiqueta := Label.new()
 	etiqueta.text = texto
+	# Las celdas se parten en líneas y se reparten el ancho (la 1ª columna,
+	# con el nombre de la división, recibe más): así la tabla nunca es más
+	# ancha que la pantalla, aunque el texto sea largo (sobre todo en pt_BR).
+	var pesos: Array[float] = [2.4, 1.0, 1.6]
+	etiqueta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	etiqueta.size_flags_stretch_ratio = pesos[_manual_grid_divisiones.get_child_count() % 3]
 	if cabecera:
-		etiqueta.add_theme_font_size_override("font_size", 16)
+		etiqueta.add_theme_font_size_override("font_size", Ui.FUENTE_CUERPO)
+		etiqueta.add_theme_color_override("font_color", Ui.COLOR_DORADO)
 	elif resaltado:
 		etiqueta.add_theme_color_override("font_color", Color("#F4C430"))
 	_manual_grid_divisiones.add_child(etiqueta)
@@ -529,6 +665,7 @@ func _mostrar_offline_earnings() -> void:
 	tr("COMUN_OFFLINE_GANASTE").format({"fichas": Utilidades.formatear_compacto(fichas)}),
 ])
 	dialog.get_label().horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Ui.preparar_dialogo_texto(dialog, get_viewport().get_visible_rect().size.x)
 	
 	# Doblar las ganancias viendo un anuncio (simulado hasta integrar AdMob).
 	# Solo se ofrece si lo ganado supera un mínimo (ver GameManager).

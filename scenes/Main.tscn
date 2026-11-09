@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://da1so2plne8gr"]
 
 [ext_resource type="Script" uid="uid://gitry35vcdux" path="res://scripts/Main.gd" id="1_elqb8"]
-[ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="2_c01mt"]
 [ext_resource type="Script" uid="uid://bgtoxcisic8sr" path="res://scripts/ClubTab.gd" id="2_rvslj"]
 [ext_resource type="Texture2D" uid="uid://cys5ppncbj837" path="res://assets/images/fondo_estadio.png" id="2_wp0k4"]
 [ext_resource type="Script" uid="uid://gtuy2rxgu2fu" path="res://scripts/EstadioTab.gd" id="3_0bbpv"]
@@ -17,10 +16,6 @@
 [ext_resource type="Script" uid="uid://b7ri6awok52aw" path="res://scripts/AjustesTab.gd" id="15_3p2gp"]
 [ext_resource type="Script" uid="uid://b6hgxdcvlj4fx" path="res://scripts/TiendaTab.gd" id="15_cvmbd"]
 
-[sub_resource type="Theme" id="Theme_nxtc6"]
-default_font = ExtResource("2_c01mt")
-default_font_size = 16
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wp0k4"]
 bg_color = Color(0.039215688, 0.08627451, 0.15686275, 0.8627451)
 
@@ -33,9 +28,14 @@ script = ExtResource("1_elqb8")
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1812247138]
 
 [node name="Fondo" type="TextureRect" parent="CanvasLayer" unique_id=1864724181]
-offset_right = 1152.0
-offset_bottom = 653.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 texture = ExtResource("2_wp0k4")
+expand_mode = 1
 stretch_mode = 6
 
 [node name="UI" type="VBoxContainer" parent="CanvasLayer" unique_id=1325662606]
@@ -44,7 +44,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme = SubResource("Theme_nxtc6")
 
 [node name="TopBar" type="PanelContainer" parent="CanvasLayer/UI" unique_id=1779155938]
 layout_mode = 2
@@ -74,6 +73,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_styles/panel = SubResource("StyleBoxFlat_lhr70")
 current_tab = 0
+tabs_visible = false
 
 [node name="Club" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=681212867]
 layout_mode = 2
