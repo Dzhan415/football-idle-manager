@@ -12,6 +12,7 @@ config_version=5
 
 config/name="FootballIdleManager"
 run/main_scene="uid://da1so2plne8gr"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.6", "Mobile")
 config/icon="res://icon.svg"
 
@@ -20,6 +21,18 @@ config/icon="res://icon.svg"
 GameManager="*uid://bfsasada8tfjk"
 Tutorial="*uid://dsati4uev6xjv"
 Compras="*uid://c8brljxmjgu0x"
+
+[display]
+
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep_width"
+window/handheld/orientation=1
+
+[gui]
+
+theme/custom="res://assets/theme/tema_juego.tres"
 
 [internationalization]
 
@@ -33,4 +46,5 @@ locale/translations=PackedStringArray("res://assets/translations/traducciones.en
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.05882353, 0.2901961, 0.14117648, 1)
