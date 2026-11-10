@@ -321,6 +321,39 @@ static func preparar_dialogo_texto(dialogo: AcceptDialog, ancho_pantalla: float)
 
 
 # ─────────────────────────────────────────
+#  SCROLL TÁCTIL
+# ─────────────────────────────────────────
+# Por defecto PanelContainer y Button tienen mouse_filter = STOP: se quedan
+# con el toque y el ScrollContainer de debajo nunca se entera, así que solo
+# se podía hacer scroll tocando huecos vacíos. Esta regla central pone PASS a
+# todo Button/PanelContainer que entre DENTRO de un ScrollContainer. Se corta
+# al llegar a una ventana (diálogos) y no toca lo que esté fuera de un scroll
+# (popups superpuestos, barra de navegación...).
+# Si un nodo dentro de un scroll tiene que seguir bloqueando el toque:
+#   nodo.set_meta("bloquear_toque", true)
+# Se llama UNA vez desde Main._enter_tree(), antes de que entren sus hijos.
+# La zona muerta del scroll (para que un toque con temblor no cancele el
+# botón) está en project.godot: gui/common/default_scroll_deadzone.
+static func activar_scroll_tactil(arbol: SceneTree) -> void:
+	if not arbol.node_added.is_connected(_on_nodo_anadido):
+		arbol.node_added.connect(_on_nodo_anadido)
+
+
+static func _on_nodo_anadido(nodo: Node) -> void:
+	if not (nodo is Button or nodo is PanelContainer):
+		return
+	var control := nodo as Control
+	if control.mouse_filter != Control.MOUSE_FILTER_STOP or control.has_meta("bloquear_toque"):
+		return
+	var padre: Node = nodo.get_parent()
+	while padre != null and not (padre is Window):
+		if padre is ScrollContainer:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+			return
+		padre = padre.get_parent()
+
+
+# ─────────────────────────────────────────
 #  TEMA GLOBAL
 # ─────────────────────────────────────────
 static func _caja(fondo: Color, borde: Color = Color(0, 0, 0, 0), ancho_borde: int = 0, radio: int = 12,

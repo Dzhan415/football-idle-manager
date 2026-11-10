@@ -171,6 +171,12 @@ var _manual_grid_divisiones: GridContainer
 var _manual_botones_seccion: Dictionary = {}
 var _manual_seccion_actual: String = ""
 
+# _enter_tree corre ANTES que el de los hijos: así la regla de scroll táctil
+# ya está activa cuando las pestañas construyen su interfaz (ver Ui.gd).
+func _enter_tree() -> void:
+	Ui.activar_scroll_tactil(get_tree())
+
+
 func _ready() -> void:
 	# Escala por dispositivo ANTES de construir nada (ver Ui.gd).
 	Ui.aplicar_escala(get_window())
