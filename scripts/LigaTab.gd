@@ -354,9 +354,11 @@ func _on_temporada_finalizada(posicion: int, total: int, fichas_bonus: float, to
 		"posicion": posicion, "total": total, "fichas_bonus": fichas_bonus,
 		"tokens_ganados": tokens_ganados, "resultado": resultado
 	}
-	_mostrar_popup_fin_temporada(posicion, total, fichas_bonus, tokens_ganados, resultado)
+	# Solo aquí se celebra (confeti + trofeo). Si el popup se reconstruye por un
+	# cambio de idioma, no: la celebración es de una sola vez.
+	_mostrar_popup_fin_temporada(posicion, total, fichas_bonus, tokens_ganados, resultado, true)
 
-func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String) -> void:
+func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float, tokens_ganados: int, resultado: String, celebrar: bool = false) -> void:
 	if _popup_fin:
 		_popup_fin.queue_free()
 
@@ -379,8 +381,9 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	# ── Trofeo solo si es campeón ──────────────────────────────────────────
+	var trophy: TextureRect = null
 	if resultado == "campeon" or resultado == "campeon_tope":
-		var trophy = TextureRect.new()
+		trophy = TextureRect.new()
 		trophy.texture               = load("res://assets/images/trophy.png")
 		trophy.custom_minimum_size   = Vector2(110, 110)
 		trophy.expand_mode           = TextureRect.EXPAND_IGNORE_SIZE
@@ -472,6 +475,11 @@ func _mostrar_popup_fin_temporada(posicion: int, total: int, fichas_bonus: float
 	margen_popup.add_child(vbox)
 	_popup_fin.add_child(margen_popup)
 	add_child(_popup_fin)
+
+	# Celebración al ganar la liga (ver Confeti.gd). Va después de montar todo
+	# para que el confeti sea el último hijo y se dibuje por encima.
+	if celebrar and trophy != null:
+		Confeti.celebrar_campeon(_popup_fin, trophy, titulo)
 
 func _on_nueva_temporada_pressed() -> void:
 	# nueva_temporada() emite temporada_iniciada al final, y
