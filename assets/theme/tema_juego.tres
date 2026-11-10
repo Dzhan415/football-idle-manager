@@ -1,6 +1,6 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://blehvo75ji70e"]
 
-[ext_resource type="FontFile" path="res://assets/fonts/Nunito-Regular.ttf" id="1_ytvgo"]
+[ext_resource type="FontFile" uid="uid://dl3hiq0c6d1ms" path="res://assets/fonts/Nunito-Regular.ttf" id="1_ytvgo"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_drmrg"]
 content_margin_left = 20.0
