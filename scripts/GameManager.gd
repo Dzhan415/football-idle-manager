@@ -184,8 +184,20 @@ var partidos_perdidos: int  = 0
 var goles_favor: int  = 0
 var goles_contra: int = 0
 
+# OJO: racha_actual/racha_maxima cuentan partidos SIN PERDER (el empate no
+# corta la racha; ver simular_partido) y de ellas cuelgan los logros de racha.
+# La racha de victorias "pura" es la de abajo (solo para Historial).
 var racha_actual: int             = 0
 var racha_maxima: int             = 0
+var racha_victorias_actual: int   = 0
+var racha_victorias_maxima: int   = 0
+# Mayor victoria de por vida (Liga y Copa, solo si se gana en el marcador):
+# {"rival": String, "gf": int, "gc": int}. Vacío si aún no hay ninguna.
+var mayor_victoria: Dictionary    = {}
+# Resumen de la última temporada terminada, para la pestaña Historial. Se
+# rellena en _calcular_fin_temporada() (antes de que nueva_temporada() ponga
+# los contadores a 0). Vacío en partidas antiguas hasta que acabe una.
+var ultima_temporada: Dictionary  = {}
 var ascensos_totales: int         = 0
 var descensos_totales: int        = 0
 var trofeos: int                  = 0
@@ -651,6 +663,10 @@ func jugar_partido_copa() -> Dictionary:
 		"goles_contra":   goles_contra_partido,
 		"fue_penaltis":   fue_penaltis,
 	}
+
+	# Mayor victoria: solo cuenta ganar en el marcador (no por penaltis).
+	if gano and goles_favor_partido > goles_contra_partido:
+		_registrar_mayor_victoria(str(copa_rival_actual["nombre"]), goles_favor_partido, goles_contra_partido)
 
 	# Bloque post-v0.7.1 (parte 4) — guarda esta ronda en el historial de la
 	# edición EN CURSO, para que CopaTab pueda pintar las llaves visuales.
@@ -2289,6 +2305,34 @@ func _calcular_fin_temporada() -> void:
 		fichas_bonus = _fichas_participacion(posicion, total, nivel_jugado)
 		añadir_fichas(fichas_bonus)
 
+	# Resumen para Historial. Se guarda ANTES de emitir la señal: quien la
+	# reciba ya lo encuentra hecho. La Copa va en bruto (estado + índices) y
+	# el nombre de la ronda se traduce al pintar (ver nombre_ronda_copa).
+	var copa_estado: String = "no_jugada"
+	if nivel_prestigio >= 1 and copa_rondas_totales > 0:
+		if copa_rondas_ganadas_temporada >= copa_rondas_totales:
+			copa_estado = "campeon"
+		elif copa_decidida:
+			copa_estado = "eliminado"
+		else:
+			copa_estado = "sin_decidir"
+	ultima_temporada = {
+		"temporada":      temporada,
+		"division":       nivel_jugado,
+		"posicion":       posicion,
+		"total":          total,
+		"resultado":      resultado_temporada,
+		"puntos":         puntos,
+		"ganados":        partidos_ganados,
+		"empatados":      partidos_empatados,
+		"perdidos":       partidos_perdidos,
+		"gf":             goles_favor,
+		"gc":             goles_contra,
+		"copa_estado":    copa_estado,
+		"copa_ronda":     copa_ronda_actual,
+		"copa_rondas_totales": copa_rondas_totales,
+	}
+
 	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
 	# Registro de balance (temporal). OJO: la columna "division" de esta fila
 	# ya es la división NUEVA (tras ascender o descender); la jugada va en
@@ -3027,6 +3071,20 @@ func contar_logros_disponibles() -> int:
 # ─────────────────────────────────────────
 #  SIMULACIÓN DE PARTIDOS
 # ─────────────────────────────────────────
+# Guarda la victoria si supera a la actual: más diferencia de goles y, a
+# igualdad, más goles a favor. Si empata en las dos cosas se queda la antigua.
+func _registrar_mayor_victoria(rival: String, gf: int, gc: int) -> void:
+	if gf <= gc:
+		return
+	if not mayor_victoria.is_empty():
+		var gf_ant: int = int(mayor_victoria.get("gf", 0))
+		var gc_ant: int = int(mayor_victoria.get("gc", 0))
+		var mejor: bool = (gf - gc) > (gf_ant - gc_ant) or ((gf - gc) == (gf_ant - gc_ant) and gf > gf_ant)
+		if not mejor:
+			return
+	mayor_victoria = {"rival": rival, "gf": gf, "gc": gc}
+
+
 func simular_partido() -> Dictionary:
 	if turno_actual() != "liga":
 		return {"error": "no_toca_liga"}
@@ -3051,6 +3109,9 @@ func simular_partido() -> Dictionary:
 		rival["pp"]      += 1
 		racha_actual     += 1
 		racha_maxima      = max(racha_maxima, racha_actual)
+		racha_victorias_actual += 1
+		racha_victorias_maxima  = max(racha_victorias_maxima, racha_victorias_actual)
+		_registrar_mayor_victoria(str(rival["nombre"]), goles_local, goles_visitante)
 		_comprobar_logros_racha()
 	elif tirada < prob_victoria + 0.2:
 		goles_local        = randi_range(0, 3)
@@ -3064,6 +3125,7 @@ func simular_partido() -> Dictionary:
 		# El empate no corta la racha: cuenta como partido sin perder.
 		racha_actual      += 1
 		racha_maxima       = max(racha_maxima, racha_actual)
+		racha_victorias_actual = 0   # pero sí corta la de victorias
 		_comprobar_logros_racha()
 	else:
 		goles_visitante   = randi_range(1, 4)
@@ -3074,6 +3136,7 @@ func simular_partido() -> Dictionary:
 		rival["puntos"]   += 3
 		rival["pg"]       += 1
 		racha_actual       = 0
+		racha_victorias_actual = 0
 
 	rival["gf"] += goles_visitante
 	rival["gc"] += goles_local
@@ -3205,6 +3268,10 @@ func guardar() -> void:
 		"tiempo_cierre": Time.get_unix_time_from_system(),
 		"racha_actual":             racha_actual,
 		"racha_maxima":             racha_maxima,
+		"racha_victorias_actual":   racha_victorias_actual,
+		"racha_victorias_maxima":   racha_victorias_maxima,
+		"mayor_victoria":           mayor_victoria,
+		"ultima_temporada":         ultima_temporada,
 		"ascensos_totales":         ascensos_totales,
 		"descensos_totales":        descensos_totales,
 		"trofeos":                  trofeos,
@@ -3345,6 +3412,12 @@ func cargar() -> void:
 	rotaciones_premium_sin_destacado = int(datos.get("rotaciones_premium_sin_destacado", 0))
 	racha_actual                    = datos.get("racha_actual", 0)
 	racha_maxima                    = datos.get("racha_maxima", 0)
+	# Nuevos (Historial): no existen en saves antiguos. El JSON devuelve los
+	# números como float, por eso int() al leerlos.
+	racha_victorias_actual          = int(datos.get("racha_victorias_actual", 0))
+	racha_victorias_maxima          = int(datos.get("racha_victorias_maxima", 0))
+	mayor_victoria                  = datos.get("mayor_victoria", {}) if datos.get("mayor_victoria", {}) is Dictionary else {}
+	ultima_temporada                = datos.get("ultima_temporada", {}) if datos.get("ultima_temporada", {}) is Dictionary else {}
 	ascensos_totales                = datos.get("ascensos_totales", 0)
 	descensos_totales               = datos.get("descensos_totales", 0)
 	trofeos                         = datos.get("trofeos", 0)
