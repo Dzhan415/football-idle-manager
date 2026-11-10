@@ -92,6 +92,8 @@ const NAV_ICONO: int            = 24
 const FUENTE_TITULOS: FontFile = preload("res://assets/fonts/Oswald-Bold.ttf")
 const FUENTE_TEXTO: FontFile   = preload("res://assets/fonts/Nunito-Regular.ttf")
 const RUTA_TOKEN: String       = "res://assets/images/coin_gold.png"
+# Título que Godot 4.6 pone por defecto a un ConfirmationDialog (siempre en inglés).
+const TITULO_CONFIRMAR_GODOT: String = "Please Confirm..."
 
 # ─────────────────────────────────────────
 #  ESCALA Y ZONA SEGURA
@@ -304,6 +306,18 @@ static func preparar_dialogo_texto(dialogo: AcceptDialog, ancho_pantalla: float)
 	etiqueta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	etiqueta.custom_minimum_size = Vector2(clampf(ancho_pantalla - 80.0, 240.0, 560.0), 0)
 	dialogo.wrap_controls = true
+	# Textos de los botones y del título por defecto. Es estática, así que no
+	# hay tr(): se usa TranslationServer.translate. Se llama en cada apertura,
+	# por lo que un cambio de idioma se nota sin recrear el diálogo.
+	dialogo.ok_button_text = TranslationServer.translate("COMUN_ACEPTAR")
+	if dialogo is ConfirmationDialog:
+		(dialogo as ConfirmationDialog).cancel_button_text = TranslationServer.translate("COMUN_CANCELAR")
+		# Solo se sustituye el título por defecto de Godot (o uno que ya
+		# pusimos nosotros, para que siga el idioma si se reutiliza el diálogo).
+		# Un título propio del diálogo se respeta.
+		if dialogo.title == TITULO_CONFIRMAR_GODOT or dialogo.has_meta("titulo_confirmar_auto"):
+			dialogo.title = TranslationServer.translate("COMUN_CONFIRMAR_TITULO")
+			dialogo.set_meta("titulo_confirmar_auto", true)
 
 
 # ─────────────────────────────────────────
