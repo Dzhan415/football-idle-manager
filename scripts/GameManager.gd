@@ -1090,15 +1090,15 @@ var racha_login_maxima: int    = 0
 # especial en vez de la norma. Se marca con un comentario "celebración"
 # en el hito que lo lleva.
 const HITOS_ASCENSOS: Array = [
-	{"cantidad": 1,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 5,   "fichas": 250.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 1,   "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,   "fichas": 500.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 10,  "fichas": 0.0,   "horas": 0.0, "tokens": 1},
 	{"cantidad": 15,  "fichas": 0.0,   "horas": 0.0, "tokens": 2},
 	{"cantidad": 20,  "fichas": 0.0,   "horas": 0.0, "tokens": 3},   # pirámide completa (Provincial III -> Primera I)
 	{"cantidad": 40,  "fichas": 0.0,   "horas": 0.0, "tokens": 5},   # 2 ciclos completos de prestigio
 	{"cantidad": 75,  "fichas": 0.0,   "horas": 0.0, "tokens": 8},
 	{"cantidad": 150, "fichas": 0.0,   "horas": 0.0, "tokens": 14},
-	{"cantidad": 300, "fichas": 5000.0, "horas": 0.0, "tokens": 22},  # celebración: 15 ciclos completos de prestigio; tope anclado al techo de Academia (25)
+	{"cantidad": 300, "fichas": 15000.0, "horas": 0.0, "tokens": 22},  # celebración: 15 ciclos completos de prestigio; tope anclado al techo de Academia (25)
 ]
 # Bloque Logros revisado — categoría "secundaria" (rutina de juego, no
 # requiere skill especial): da fichas en casi todos los hitos, y tokens
@@ -1106,10 +1106,10 @@ const HITOS_ASCENSOS: Array = [
 # de las categorías "importantes" (Ascensos, Trofeos, Rachas), que sí
 # escalan en tokens desde antes por representar progreso más difícil.
 const HITOS_FICHAJES: Array = [
-	{"cantidad": 5,   "fichas": 100.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 20,  "fichas": 400.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 50,  "fichas": 900.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 100, "fichas": 1600.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,   "fichas": 200.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 20,  "fichas": 800.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,  "fichas": 2700.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 100, "fichas": 4800.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 250, "fichas": 0.0,    "horas": 0.0, "tokens": 3},
 	{"cantidad": 500, "fichas": 0.0,    "horas": 0.0, "tokens": 6},
 ]
@@ -1119,18 +1119,18 @@ const HITOS_FICHAJES: Array = [
 # y ya se actualizaba en fichar_jugador_premium(); solo faltaba un logro
 # que lo consultara. Categoría "secundaria" (ver criterio arriba).
 const HITOS_OJEADOR_ESTRELLAS: Array = [
-	{"cantidad": 1,  "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 3,  "fichas": 300.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 5,  "fichas": 600.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 1,  "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,  "fichas": 600.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,  "fichas": 1800.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 10, "fichas": 0.0,   "horas": 0.0, "tokens": 1},
 	{"cantidad": 20, "fichas": 0.0,   "horas": 0.0, "tokens": 3},
 ]
 # Categoría "secundaria" (ver criterio arriba).
 const HITOS_PARTIDOS: Array = [
-	{"cantidad": 10,   "fichas": 50.0,   "horas": 0.0, "tokens": 0},
-	{"cantidad": 50,   "fichas": 300.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 200,  "fichas": 700.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 500,  "fichas": 1500.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10,   "fichas": 100.0,   "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,   "fichas": 600.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 200,  "fichas": 2100.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 500,  "fichas": 4500.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 1000, "fichas": 0.0,    "horas": 0.0, "tokens": 3},
 	{"cantidad": 2500, "fichas": 0.0,    "horas": 0.0, "tokens": 8},
 ]
@@ -1145,19 +1145,19 @@ const HITOS_PARTIDOS: Array = [
 # (doble premio) sigue en el 50. Categoría "importante": escala en tokens
 # desde antes que las secundarias.
 const HITOS_RACHA_VICTORIAS: Array = [
-	{"cantidad": 5,   "fichas": 100.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 10,  "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,   "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10,  "fichas": 400.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 20,  "fichas": 0.0,   "horas": 0.0, "tokens": 3},
-	{"cantidad": 50,  "fichas": 500.0, "horas": 0.0, "tokens": 10},  # celebración: racha realmente improbable
+	{"cantidad": 50,  "fichas": 1500.0, "horas": 0.0, "tokens": 10},  # celebración: racha realmente improbable
 	{"cantidad": 100, "fichas": 0.0,   "horas": 0.0, "tokens": 15},
 ]
 # Categoría "secundaria" (ver criterio junto a HITOS_FICHAJES).
 const HITOS_LOGIN: Array = [
-	{"cantidad": 3,   "fichas": 50.0,   "horas": 0.0, "tokens": 0},
-	{"cantidad": 7,   "fichas": 150.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 14,  "fichas": 300.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 30,  "fichas": 600.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 60,  "fichas": 1000.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,   "fichas": 100.0,   "horas": 0.0, "tokens": 0},
+	{"cantidad": 7,   "fichas": 300.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 14,  "fichas": 600.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 30,  "fichas": 1800.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 60,  "fichas": 3000.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 100, "fichas": 0.0,    "horas": 0.0, "tokens": 3},
 	{"cantidad": 365, "fichas": 0.0,    "horas": 0.0, "tokens": 10},
 ]
@@ -1169,11 +1169,11 @@ const HITOS_LOGIN: Array = [
 # nivel subido, no solo al llegar a un edificio concreto al tope.
 # Categoría "secundaria" (ver criterio junto a HITOS_FICHAJES).
 const HITOS_ESTADIO_PROGRESO: Array = [
-	{"cantidad": 50,  "fichas": 100.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 150, "fichas": 500.0,  "horas": 0.0, "tokens": 0},
-	{"cantidad": 300, "fichas": 1000.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 50,  "fichas": 200.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 150, "fichas": 1000.0,  "horas": 0.0, "tokens": 0},
+	{"cantidad": 300, "fichas": 3000.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 420, "fichas": 0.0,    "horas": 0.0, "tokens": 1},
-	{"cantidad": 460, "fichas": 3000.0, "horas": 0.0, "tokens": 6},  # celebración: 100% del Estadio al tope
+	{"cantidad": 460, "fichas": 9000.0, "horas": 0.0, "tokens": 6},  # celebración: 100% del Estadio al tope
 ]
 # Trofeos (Bloque 4.5) — cada campeonato (ascenso o campeón al tope de
 # división) suma un trofeo. Con las 21 divisiones del Bloque 5, subir
@@ -1183,10 +1183,10 @@ const HITOS_ESTADIO_PROGRESO: Array = [
 # en tokens desde antes que las secundarias, tope anclado al techo de
 # Academia (25 tokens, ver ACADEMIA_TOKENS_BASE/MULT).
 const HITOS_TROFEOS: Array = [
-	{"cantidad": 1,   "fichas": 150.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 3,   "fichas": 250.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 5,   "fichas": 350.0, "horas": 0.0, "tokens": 0},
-	{"cantidad": 10,  "fichas": 500.0, "horas": 0.0, "tokens": 3},   # celebración: única recompensa doble de la tabla
+	{"cantidad": 1,   "fichas": 300.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 3,   "fichas": 500.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 5,   "fichas": 1050.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 10,  "fichas": 1500.0, "horas": 0.0, "tokens": 3},   # celebración: única recompensa doble de la tabla
 	{"cantidad": 20,  "fichas": 0.0,   "horas": 0.0, "tokens": 5},
 	{"cantidad": 30,  "fichas": 0.0,   "horas": 0.0, "tokens": 8},
 	{"cantidad": 50,  "fichas": 0.0,   "horas": 0.0, "tokens": 13},
@@ -1195,7 +1195,7 @@ const HITOS_TROFEOS: Array = [
 # Copa (Bloque post-v0.7.1, parte 5) — copas ganadas de por vida
 # (copa_trofeos_totales). Categoría nueva, separada de los trofeos de Liga.
 const HITOS_COPA_TROFEOS: Array = [
-	{"cantidad": 1,  "fichas": 200.0, "horas": 0.0, "tokens": 0},
+	{"cantidad": 1,  "fichas": 400.0, "horas": 0.0, "tokens": 0},
 	{"cantidad": 3,  "fichas": 0.0,   "horas": 0.0, "tokens": 2},
 	{"cantidad": 5,  "fichas": 0.0,   "horas": 0.0, "tokens": 4},
 	{"cantidad": 10, "fichas": 0.0,   "horas": 0.0, "tokens": 8},
