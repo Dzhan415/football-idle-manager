@@ -7,7 +7,10 @@ extends PanelContainer
 #   1. Oferta activa (solo si hay una)
 #   2. Regalo de bienvenida (hasta que se reclama)
 #   3. Pack de inicio (hasta que se compra o desaparece, con cuenta atrás)
-#   4. Los tres lotes normales, siempre disponibles
+#   4. Los cuatro patrocinadores GRATIS (diario, semanal, quincenal, mensual).
+#      Solo uno activo a la vez: al cobrar uno (con confirmación), los otros
+#      quedan bloqueados hasta que termine su plazo.
+#   5. Los tres lotes normales, siempre disponibles
 #
 # Esta pestaña SOLO pinta y pide cosas. La lógica (qué da cada producto, qué
 # ofertas hay, qué se puede comprar) vive en GameManager, y el cobro en
@@ -51,6 +54,11 @@ var _timer: Timer
 # Cuentas atrás que se actualizan cada segundo (null si no están en pantalla).
 var _label_cuenta_oferta: Label = null
 var _label_cuenta_pack: Label = null
+# Patrocinadores que no se pueden cobrar ahora (el activo y los bloqueados):
+# id -> botón (desactivado) cuyo texto es la cuenta atrás. Se mueve cada
+# segundo igual que las otras.
+var _botones_espera_patrocinio: Dictionary = {}
+var _dialogo_patrocinio: ConfirmationDialog = null
 
 var _refrescando: bool = false   # evita repintar mientras ya se está repintando
 var _comprando: bool   = false   # evita doble toque mientras se procesa una compra
@@ -111,14 +119,20 @@ func _on_tick() -> void:
 			_label_cuenta_oferta.text = _texto_termina_en(oferta["segundos_restantes"])
 	if _label_cuenta_pack != null:
 		_label_cuenta_pack.text = _texto_pack_termina_en(GameManager.segundos_restantes_pack())
+	for id in _botones_espera_patrocinio:
+		var boton: Button = _botones_espera_patrocinio[id]
+		boton.text = _texto_boton_patrocinio(id)
 
 # Resumen en texto de lo que decide qué tarjetas hay. Si cambia, se repinta.
 func _firma_estado() -> String:
 	var oferta: Dictionary = GameManager.oferta_activa()
-	return "%s|%s|%s" % [
+	# El patrocinador activo entra en la firma: cuando termina su plazo (o se
+	# cobra otro), la pestaña se repinta sola.
+	return "%s|%s|%s|%s" % [
 		oferta.get("id", ""),
 		GameManager.lote_gratis_disponible(),
 		GameManager.pack_inicio_disponible(),
+		GameManager.patrocinio_activo(),
 	]
 
 func _refrescar() -> void:
@@ -134,6 +148,7 @@ func _refrescar() -> void:
 		hijo.queue_free()
 	_label_cuenta_oferta = null
 	_label_cuenta_pack   = null
+	_botones_espera_patrocinio.clear()
 
 	if not oferta.is_empty():
 		_anadir_oferta(oferta)
@@ -141,6 +156,11 @@ func _refrescar() -> void:
 		_anadir_regalo_bienvenida()
 	if GameManager.pack_inicio_disponible():
 		_anadir_pack_inicio()
+
+	_contenedor.add_child(_crear_label(tr("TIENDA_SECCION_PATROCINIO"), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
+	_contenedor.add_child(_crear_label(tr("TIENDA_PATROCINIO_NOTA"), Ui.FUENTE_PEQUENA, COLOR_BLANCO))
+	for p in GameManager.PATROCINADORES:
+		_anadir_patrocinio(p["id"])
 
 	_contenedor.add_child(_crear_label(tr("TIENDA_SECCION_LOTES"), Ui.FUENTE_SUBTITULO, COLOR_DORADO))
 	for id in LOTES_NORMALES:
@@ -189,6 +209,28 @@ func _anadir_pack_inicio() -> void:
 	_label_cuenta_pack = _crear_label(_texto_pack_termina_en(GameManager.segundos_restantes_pack()), Ui.FUENTE_PEQUENA, COLOR_DORADO)
 	caja.add_child(_label_cuenta_pack)
 	caja.add_child(_crear_boton_compra("pack_inicio", true))
+
+
+# Un patrocinador: nombre, plazo, lo que paga y, abajo, "¡Cobrar!" si no hay
+# ninguno activo; si lo hay, un botón desactivado con la cuenta atrás ("Activo
+# · termina en ..." en el que se cobró, "Disponible en ..." en los demás).
+# Borde dorado en el activo.
+func _anadir_patrocinio(id: String) -> void:
+	var activo: String = GameManager.patrocinio_activo()
+	var caja: VBoxContainer = _crear_tarjeta(id == activo)
+	var clave: String = id.to_upper()
+	caja.add_child(_crear_label(tr("PATROCINIO_%s_NOMBRE" % clave), Ui.FUENTE_SUBTITULO, COLOR_BLANCO))
+	caja.add_child(_crear_label(tr("PATROCINIO_%s_PLAZO" % clave), Ui.FUENTE_PEQUENA, COLOR_DORADO))
+	var datos: Dictionary = GameManager.datos_patrocinio(id)
+	caja.add_child(_crear_fila_recompensa(datos["fichas"], datos["tokens"]))
+	if activo == "":
+		var boton: Button = _crear_boton(tr("TIENDA_PATROCINIO_COBRAR"), true)
+		boton.pressed.connect(_on_pulsar_patrocinio.bind(id))
+		caja.add_child(boton)
+	else:
+		var boton: Button = _crear_boton(_texto_boton_patrocinio(id), false)
+		_botones_espera_patrocinio[id] = boton
+		caja.add_child(boton)
 
 
 func _anadir_lote_normal(id: String) -> void:
@@ -243,7 +285,9 @@ func _crear_fila_recompensa(fichas: float, tokens: int) -> HFlowContainer:
 		var grupo := HBoxContainer.new()
 		grupo.add_theme_constant_override("separation", 4)
 		grupo.add_child(_crear_icono_token())
-		grupo.add_child(_crear_label_corto(tr("TIENDA_TOKENS").format({"n": tokens}), COLOR_BLANCO))
+		# "1 token" en singular (los lotes siempre dan 2 o más).
+		var texto_tokens: String = tr("TIENDA_TOKEN_UNO") if tokens == 1 else tr("TIENDA_TOKENS").format({"n": tokens})
+		grupo.add_child(_crear_label_corto(texto_tokens, COLOR_BLANCO))
 		fila.add_child(grupo)
 	return fila
 
@@ -289,12 +333,78 @@ func _texto_termina_en(segundos: int) -> String:
 func _texto_pack_termina_en(segundos: int) -> String:
 	return tr("TIENDA_PACK_TERMINA_EN").format({"tiempo": Utilidades.formatear_hms(segundos)})
 
+# Texto del botón desactivado de un patrocinador que no se puede cobrar ahora.
+func _texto_boton_patrocinio(id: String) -> String:
+	var tiempo: String = _formatear_espera(GameManager.segundos_restantes_patrocinio())
+	var clave: String = "TIENDA_PATROCINIO_ACTIVO" if id == GameManager.patrocinio_activo() else "TIENDA_PATROCINIO_ESPERA"
+	return tr(clave).format({"tiempo": tiempo})
+
+# Los plazos de los patrocinadores llegan a 30 días, así que se cuentan en
+# "d / h / m / s" y solo se enseñan las dos unidades mayores.
+@warning_ignore("integer_division")
+func _formatear_espera(segundos: int) -> String:
+	var dias: int = segundos / 86400
+	var horas: int = (segundos % 86400) / 3600
+	var minutos: int = (segundos % 3600) / 60
+	var resto: int = segundos % 60
+	var tiempo: String
+	if dias > 0:
+		tiempo = "%dd %dh" % [dias, horas]
+	elif horas > 0:
+		tiempo = "%dh %02dm" % [horas, minutos]
+	else:
+		tiempo = "%dm %02ds" % [minutos, resto]
+	return tiempo
+
 
 # ─────────────────────────────────────────
 #  Acciones
 # ─────────────────────────────────────────
 func _on_reclamar_regalo() -> void:
 	var resultado: Dictionary = GameManager.reclamar_lote_gratis()
+	if resultado.get("exito", false):
+		_mostrar_recibido(resultado)
+
+# Cobrar un patrocinador bloquea a los demás durante todo su plazo, así que
+# antes se pide confirmación (con lo que se recibe y lo que dura el bloqueo).
+# El texto se compone aquí, al pulsar, con claves cortas unidas por saltos de
+# línea (mismo criterio que el popup de prestigio).
+func _on_pulsar_patrocinio(id: String) -> void:
+	if is_instance_valid(_dialogo_patrocinio):
+		return
+	var clave: String = id.to_upper()
+	var datos: Dictionary = GameManager.datos_patrocinio(id)
+	var recompensa: String = tr("TIENDA_FICHAS").format({"fichas": Utilidades.formatear_lote(datos["fichas"])})
+	var tokens: int = datos["tokens"]
+	if tokens == 1:
+		recompensa += " " + tr("TIENDA_TOKEN_UNO")
+	elif tokens > 1:
+		recompensa += " " + tr("TIENDA_TOKENS").format({"n": tokens})
+
+	var dialogo := ConfirmationDialog.new()
+	dialogo.dialog_text = "%s\n\n%s\n\n%s" % [
+		tr("TIENDA_PATROCINIO_CONFIRMAR_1").format({
+			"nombre": tr("PATROCINIO_%s_NOMBRE" % clave),
+			"plazo": tr("PATROCINIO_%s_PLAZO" % clave),
+			"recompensa": recompensa}),
+		tr("TIENDA_PATROCINIO_CONFIRMAR_2").format({"duracion": tr("PATROCINIO_%s_DURACION" % clave)}),
+		tr("TIENDA_PATROCINIO_CONFIRMAR_3"),
+	]
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
+	dialogo.confirmed.connect(func():
+		_dialogo_patrocinio = null
+		dialogo.queue_free()
+		_cobrar_patrocinio(id))
+	dialogo.canceled.connect(func():
+		_dialogo_patrocinio = null
+		dialogo.queue_free())
+	_dialogo_patrocinio = dialogo
+	add_child(dialogo)
+	dialogo.popup_centered()
+
+
+func _cobrar_patrocinio(id: String) -> void:
+	var resultado: Dictionary = GameManager.reclamar_patrocinio(id)
 	if resultado.get("exito", false):
 		_mostrar_recibido(resultado)
 
@@ -317,7 +427,9 @@ func _mostrar_recibido(resultado: Dictionary) -> void:
 	var fichas: String = Utilidades.formatear_lote(resultado.get("fichas", 0.0))
 	var tokens: int = resultado.get("tokens", 0)
 	var texto: String
-	if tokens > 0:
+	if tokens == 1:
+		texto = tr("TIENDA_RECIBIDO_FICHAS_TOKEN").format({"fichas": fichas})
+	elif tokens > 1:
 		texto = tr("TIENDA_RECIBIDO_FICHAS_TOKENS").format({"fichas": fichas, "tokens": tokens})
 	else:
 		texto = tr("TIENDA_RECIBIDO_FICHAS").format({"fichas": fichas})

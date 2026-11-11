@@ -895,6 +895,13 @@ var oferta_compras_restantes: int = 0
 var oferta_ultima_fin: float      = 0.0   # cuándo terminó la última (para el descanso)
 var ofertas_usadas: Dictionary    = {}    # claves ya disparadas (cada una solo una vez)
 var oferta_ascenso_max_division: int = 0  # división más alta que ya disparó oferta de ascenso
+# Patrocinadores (ver más abajo): solo hay UNO activo a la vez. Se guarda cuál
+# fue el último cobrado y cuándo; "tiempo_max_visto" es el momento más tardío
+# visto en el reloj del móvil (para que atrasar la hora no permita cobrar dos
+# veces).
+var patrocinio_activo_id: String       = ""    # "" = ninguno
+var patrocinio_activo_inicio: float    = 0.0   # momento (unix) en que se cobró
+var patrocinio_tiempo_max_visto: float = 0.0
 
 # La oferta de presentación sale pasado este tiempo desde la primera apertura,
 # para que al empezar el jugador vea primero el regalo y el pack, sin agobios.
@@ -956,6 +963,87 @@ func reclamar_lote_gratis() -> Dictionary:
 	emit_signal("tienda_actualizada")
 	guardar()
 	return {"exito": true, "fichas": LOTE_GRATIS_FICHAS, "tokens": 0}
+
+
+# ─────────────────────────────────────────
+#  PATROCINADORES (Fase 5, punto 4)
+# ─────────────────────────────────────────
+# Cuatro patrocinadores gratis, pero SOLO UNO ACTIVO a la vez: al cobrar uno
+# se recibe su pago en ese momento y los otros tres quedan bloqueados hasta
+# que termina el plazo del que cobraste. Cuando termina se puede cobrar
+# cualquiera (también otro distinto). Pagan en horas de producción como los
+# lotes (fichas_de_lote), así escalan con tu progreso. Las horas son un
+# punto de partida pendiente de medir: cobrando siempre el mismo salen entre
+# 6 y 7,5 h de producción al mes (el lote pequeño de pago son 5 h). Los
+# tokens son la moneda de pago: solo el mensual da 1.
+const PATROCINADORES: Array = [
+	{"id": "diario",    "dias": 1,  "horas": 0.25, "tokens": 0},
+	{"id": "semanal",   "dias": 7,  "horas": 1.5,  "tokens": 0},
+	{"id": "quincenal", "dias": 14, "horas": 3.0,  "tokens": 0},
+	{"id": "mensual",   "dias": 30, "horas": 6.0,  "tokens": 1},
+]
+
+# Datos de un patrocinador (Dictionary vacío si el id no existe).
+func _datos_patrocinador(id: String) -> Dictionary:
+	for p in PATROCINADORES:
+		if p["id"] == id:
+			return p
+	return {}
+
+# Qué da ahora mismo: {"fichas": float, "tokens": int}. Vacío si el id no existe.
+func datos_patrocinio(id: String) -> Dictionary:
+	var p: Dictionary = _datos_patrocinador(id)
+	if p.is_empty():
+		return {}
+	return {"fichas": fichas_de_lote(float(p["horas"])), "tokens": int(p["tokens"])}
+
+# Duración de su plazo en segundos (0 si el id no existe).
+func plazo_patrocinio_segundos(id: String) -> int:
+	var p: Dictionary = _datos_patrocinador(id)
+	return 0 if p.is_empty() else int(p["dias"]) * 86400
+
+# "Ahora" para los patrocinadores: nunca va hacia atrás. Si alguien atrasa el
+# reloj del móvil, aquí sigue valiendo el momento más tardío que se vio, y los
+# plazos no se reinician. (Adelantar el reloj no se puede impedir sin
+# servidor; si se vuelve a poner bien, el plazo queda congelado hasta que la
+# hora real alcance ese momento, así que no sale a cuenta.)
+func _ahora_patrocinio() -> float:
+	var ahora: float = Time.get_unix_time_from_system()
+	if ahora > patrocinio_tiempo_max_visto:
+		patrocinio_tiempo_max_visto = ahora
+	return patrocinio_tiempo_max_visto
+
+# Segundos que le quedan al patrocinador activo (0 = no hay ninguno activo).
+func segundos_restantes_patrocinio() -> int:
+	if patrocinio_activo_id == "":
+		return 0
+	var plazo: float = float(plazo_patrocinio_segundos(patrocinio_activo_id))
+	return maxi(0, int(ceil(plazo - (_ahora_patrocinio() - patrocinio_activo_inicio))))
+
+# Id del patrocinador activo ("" si no hay ninguno o ya terminó su plazo).
+func patrocinio_activo() -> String:
+	return patrocinio_activo_id if segundos_restantes_patrocinio() > 0 else ""
+
+# Se puede cobrar si el id existe y no hay ningún patrocinador activo.
+func patrocinio_disponible(id: String) -> bool:
+	return not _datos_patrocinador(id).is_empty() and patrocinio_activo() == ""
+
+# Cobra (y activa) un patrocinador. Mismo formato de respuesta que
+# reclamar_lote_gratis(), para que la tienda use el mismo popup de "¡Recibido!".
+func reclamar_patrocinio(id: String) -> Dictionary:
+	if not patrocinio_disponible(id):
+		return {"exito": false}
+	var datos: Dictionary = datos_patrocinio(id)
+	patrocinio_activo_id = id
+	patrocinio_activo_inicio = _ahora_patrocinio()
+	añadir_fichas(float(datos["fichas"]))
+	var tokens_dados: int = int(datos["tokens"])
+	if tokens_dados > 0:
+		tokens += tokens_dados
+		emit_signal("tokens_actualizados", tokens)
+	emit_signal("tienda_actualizada")
+	guardar()
+	return {"exito": true, "fichas": float(datos["fichas"]), "tokens": tokens_dados}
 
 # El pack de inicio se puede comprar desde la primera apertura y desaparece
 # pasados PACK_INICIO_DURACION_DIAS días (o al comprarlo).
@@ -3348,6 +3436,9 @@ func guardar() -> void:
 		# Fase 5 — Tienda
 		"fecha_primera_apertura":     fecha_primera_apertura,
 		"lote_gratis_reclamado":      lote_gratis_reclamado,
+		"patrocinio_activo_id":       patrocinio_activo_id,
+		"patrocinio_activo_inicio":   patrocinio_activo_inicio,
+		"patrocinio_tiempo_max_visto": patrocinio_tiempo_max_visto,
 		"pack_inicio_comprado":       pack_inicio_comprado,
 		"oferta_id":                  oferta_id,
 		"oferta_fin_timestamp":       oferta_fin_timestamp,
@@ -3412,12 +3503,10 @@ func cargar() -> void:
 	rotaciones_premium_sin_destacado = int(datos.get("rotaciones_premium_sin_destacado", 0))
 	racha_actual                    = datos.get("racha_actual", 0)
 	racha_maxima                    = datos.get("racha_maxima", 0)
-	# Nuevos (Historial): no existen en saves antiguos. El JSON devuelve los
-	# números como float, por eso int() al leerlos.
-	racha_victorias_actual          = int(datos.get("racha_victorias_actual", 0))
-	racha_victorias_maxima          = int(datos.get("racha_victorias_maxima", 0))
-	mayor_victoria                  = datos.get("mayor_victoria", {}) if datos.get("mayor_victoria", {}) is Dictionary else {}
-	ultima_temporada                = datos.get("ultima_temporada", {}) if datos.get("ultima_temporada", {}) is Dictionary else {}
+	racha_victorias_actual          = datos.get("racha_victorias_actual", 0)
+	racha_victorias_maxima          = datos.get("racha_victorias_maxima", 0)
+	mayor_victoria                  = datos.get("mayor_victoria", {})
+	ultima_temporada                = datos.get("ultima_temporada", {})
 	ascensos_totales                = datos.get("ascensos_totales", 0)
 	descensos_totales               = datos.get("descensos_totales", 0)
 	trofeos                         = datos.get("trofeos", 0)
@@ -3524,6 +3613,9 @@ func cargar() -> void:
 	# -1.0 y _ready() la fija a "ahora" (se trata como partida nueva).
 	fecha_primera_apertura      = float(datos.get("fecha_primera_apertura", -1.0))
 	lote_gratis_reclamado       = datos.get("lote_gratis_reclamado", false)
+	patrocinio_activo_id            = datos.get("patrocinio_activo_id", "")
+	patrocinio_activo_inicio        = datos.get("patrocinio_activo_inicio", 0.0)
+	patrocinio_tiempo_max_visto     = datos.get("patrocinio_tiempo_max_visto", 0.0)
 	pack_inicio_comprado        = datos.get("pack_inicio_comprado", false)
 	oferta_id                   = datos.get("oferta_id", "")
 	oferta_fin_timestamp        = float(datos.get("oferta_fin_timestamp", 0.0))

@@ -27,6 +27,7 @@ var timer_video: Timer
 var boost_info_label: Label
 var btn_boost: Button
 var timer_boost: Timer
+var _dialogo_boost: ConfirmationDialog = null
 
 var banner_reclamar: Label
 var logros_container: VBoxContainer
@@ -335,9 +336,30 @@ func _actualizar_estado_boost() -> void:
 		_marcar_boton_con_token(btn_boost)
 
 
+# Antes de gastar los tokens se pide confirmación (si no, el botón compraba
+# al instante y sin ningún aviso). El texto se compone al pulsar, con claves
+# cortas unidas por saltos de línea (mismo criterio que el popup de prestigio).
 func _on_pulsar_boost() -> void:
-	GameManager.comprar_boost()
-	_actualizar_estado_boost()
+	if is_instance_valid(_dialogo_boost) or GameManager.boost_activo():
+		return
+	var dialogo := ConfirmationDialog.new()
+	dialogo.dialog_text = "%s\n\n%s\n\n%s" % [
+		tr("CLUB_BOOST_CONFIRMAR_1").format({"n": GameManager.BOOST_COSTE_TOKENS}),
+		tr("CLUB_BOOST_CONFIRMAR_2").format({"resto": GameManager.tokens - GameManager.BOOST_COSTE_TOKENS}),
+		tr("CLUB_BOOST_CONFIRMAR_3"),
+	]
+	Ui.preparar_dialogo_texto(dialogo, get_viewport().get_visible_rect().size.x)
+	dialogo.confirmed.connect(func():
+		_dialogo_boost = null
+		dialogo.queue_free()
+		GameManager.comprar_boost()
+		_actualizar_estado_boost())
+	dialogo.canceled.connect(func():
+		_dialogo_boost = null
+		dialogo.queue_free())
+	_dialogo_boost = dialogo
+	add_child(dialogo)
+	dialogo.popup_centered()
 
 
 # ─────────────────────────────────────────
