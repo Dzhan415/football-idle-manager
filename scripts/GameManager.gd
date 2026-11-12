@@ -132,7 +132,6 @@ const NIVEL_MAXIMO_EDIFICIO: int        = 50
 # NIVEL_TRAMO_COSTE y ×1.14 por nivel a partir de ahí. Ajustada tras simular
 # la fórmula real de producción (15 oct 2026): objetivo ~6 semanas para
 # completar el Estadio con 3 aperturas al día. Valores iniciales: recalibrar
-# con un registro CSV en guardado limpio.
 # OJO: el entrenamiento de jugadores (tope 10) no sale nunca del tramo 1.
 const NIVEL_TRAMO_COSTE: int            = 10
 const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
@@ -850,8 +849,7 @@ var boost_segundos_restantes: int  = 0
 # falta. Precio proporcional a lo que produces: cada token "vale" estos
 # minutos de producción BASE (sin el boost, para que el boost no abarate el
 # relleno). 30 min por token = el mismo ritmo que el Boost ×2 (2 tokens por 1 h
-# de producción extra). Calibrado con el registro CSV el 25 oct 2026
-# (Bloque 1, tarea A): se queda en 30.
+# de producción extra). (Bloque 1, tarea A): se queda en 30.
 const MINUTOS_POR_TOKEN: float = 30.0
 
 # ─────────────────────────────────────────
