@@ -6,6 +6,16 @@ extends PanelContainer
 # dos hitos muy seguidos (poco probable, pero por seguridad).
 var notificacion_actual: PanelContainer = null
 
+# Campus (dibujo con todos los edificios) y panel del edificio elegido. El
+# campus se crea una sola vez y se mantiene; el panel se rehace al cambiar
+# de edificio o al mejorar.
+var _campus: CampusEstadio
+var _zona_panel: VBoxContainer
+var _seleccionado: String = "gradas_norte"
+var _boton_seleccion: Button = null
+
+const ICONO_GRADAS: String = "res://assets/images/icons_gradas.png"
+
 # Clave de traducción del nombre de cada edificio, por id (para el aviso de
 # relleno con tokens).
 const CLAVES_NOMBRE_EDIFICIO: Dictionary = {
@@ -27,6 +37,16 @@ func _ready() -> void:
 	# no caben en pantalla. Se reubica el VBox de la escena en margen + scroll.
 	Ui.mover_a_scroll(edificios_container, self)
 	edificios_container.add_theme_constant_override("separation", Ui.SEPARACION)
+	# Los nodos de ejemplo que trae la escena (GradasPanel, TiendaPanel...) ya
+	# no se usaban: se vaciaba el contenedor al reconstruir. Se hace una vez aquí.
+	for hijo in edificios_container.get_children():
+		edificios_container.remove_child(hijo)
+		hijo.queue_free()
+	_campus = CampusEstadio.new()
+	_campus.edificio_elegido.connect(_on_edificio_elegido)
+	edificios_container.add_child(_campus)
+	_zona_panel = VBoxContainer.new()
+	edificios_container.add_child(_zona_panel)
 	visibility_changed.connect(_on_visibilidad_cambiada)
 
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
@@ -68,55 +88,136 @@ func _reconstruir_edificios() -> void:
 	if not _edificios_sucios or not is_visible_in_tree():
 		return
 	_edificios_sucios = false
-	for child in edificios_container.get_children():
-		edificios_container.remove_child(child)
-		child.queue_free()
-	notificacion_actual = null
+	_campus.refrescar(_datos_campus())
+	_campus.set_seleccion(_seleccionado)
+	_construir_panel_seleccion()
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_NORTE"), GameManager.gradas_norte_nivel,
-		GameManager.gradas_norte_nivel * GameManager.BONUS_GRADAS,
-		GameManager.coste_gradas_norte(), "gradas_norte", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_SUR"), GameManager.gradas_sur_nivel,
-		GameManager.gradas_sur_nivel * GameManager.BONUS_GRADAS,
-		GameManager.coste_gradas_sur(), "gradas_sur", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
+# El jugador toca un edificio del campus: se muestra su panel.
+func _on_edificio_elegido(id: String) -> void:
+	_seleccionado = id
+	_campus.set_seleccion(id)
+	_construir_panel_seleccion()
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_ESTE"), GameManager.gradas_este_nivel,
-		GameManager.gradas_este_nivel * GameManager.BONUS_GRADAS,
-		GameManager.coste_gradas_este(), "gradas_este", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
 
-	_tarjeta_fichas("res://assets/images/icons_gradas.png", tr("ESTADIO_NOMBRE_GRADAS_OESTE"), GameManager.gradas_oeste_nivel,
-		GameManager.gradas_oeste_nivel * GameManager.BONUS_GRADAS,
-		GameManager.coste_gradas_oeste(), "gradas_oeste", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
+# Datos que necesita el dibujo del campus, por id.
+func _datos_campus() -> Dictionary:
+	var datos: Dictionary = {}
+	for id in CLAVES_NOMBRE_EDIFICIO:
+		var d: Dictionary = _datos_edificio(id)
+		datos[id] = {
+			"nivel": d["nivel"], "tope": d["tope"], "desbloqueado": d["desbloqueado"],
+			"nombre": tr(CLAVES_NOMBRE_EDIFICIO[id]),
+		}
+	return datos
 
-	_tarjeta_fichas("res://assets/images/icons_tienda.png", tr("ESTADIO_NOMBRE_TIENDA"), GameManager.tienda_nivel,
-		GameManager.tienda_nivel * GameManager.BONUS_TIENDA,
-		GameManager.coste_tienda(), "tienda")
 
-	_tarjeta_fichas("res://assets/images/icons_cafeteria.png", tr("ESTADIO_NOMBRE_CAFETERIA"), GameManager.cafeteria_nivel,
-		GameManager.cafeteria_nivel * GameManager.BONUS_CAFETERIA,
-		GameManager.coste_cafeteria(), "cafeteria")
+# Nivel, tope, coste y estado de un edificio. Es la única tabla de "qué es cada
+# edificio": la usan el campus, el panel y la activación del botón.
+func _datos_edificio(id: String) -> Dictionary:
+	var d: Dictionary = {"es_token": false, "desbloqueado": true, "coste_tokens": 0,
+		"tope": GameManager.NIVEL_MAXIMO_EDIFICIO}
+	match id:
+		"gradas_norte":
+			d["nivel"] = GameManager.gradas_norte_nivel
+			d["coste"] = GameManager.coste_gradas_norte()
+			d["tope"]  = GameManager.NIVEL_MAXIMO_GRADAS_FONDO
+		"gradas_sur":
+			d["nivel"] = GameManager.gradas_sur_nivel
+			d["coste"] = GameManager.coste_gradas_sur()
+			d["tope"]  = GameManager.NIVEL_MAXIMO_GRADAS_FONDO
+		"gradas_este":
+			d["nivel"] = GameManager.gradas_este_nivel
+			d["coste"] = GameManager.coste_gradas_este()
+			d["tope"]  = GameManager.NIVEL_MAXIMO_GRADAS_LATERAL
+		"gradas_oeste":
+			d["nivel"] = GameManager.gradas_oeste_nivel
+			d["coste"] = GameManager.coste_gradas_oeste()
+			d["tope"]  = GameManager.NIVEL_MAXIMO_GRADAS_LATERAL
+		"tienda":
+			d["nivel"] = GameManager.tienda_nivel
+			d["coste"] = GameManager.coste_tienda()
+		"cafeteria":
+			d["nivel"] = GameManager.cafeteria_nivel
+			d["coste"] = GameManager.coste_cafeteria()
+		"sala_prensa":
+			d["nivel"] = GameManager.sala_prensa_nivel
+			d["coste"] = GameManager.coste_sala_prensa()
+		"palco_vip":
+			d["nivel"] = GameManager.palco_vip_nivel
+			d["coste"] = GameManager.coste_palco_vip()
+			d["es_token"] = true
+			d["desbloqueado"] = GameManager.palco_vip_desbloqueado
+			d["coste_tokens"] = GameManager.COSTE_TOKEN_PALCO_VIP
+		"academia":
+			d["nivel"] = GameManager.academia_nivel
+			d["coste"] = GameManager.coste_academia()
+			d["es_token"] = true
+			d["desbloqueado"] = GameManager.academia_desbloqueada
+			d["coste_tokens"] = GameManager.COSTE_TOKEN_ACADEMIA
+		"entrenador":
+			d["nivel"] = GameManager.entrenador_nivel
+			d["coste"] = GameManager.coste_entrenador()
+			d["desbloqueado"] = GameManager.entrenador_desbloqueado
+		_:
+			d["nivel"] = 0
+			d["coste"] = 0
+	return d
 
-	_tarjeta_fichas("res://assets/images/icons_sala_prensa.png", tr("ESTADIO_NOMBRE_SALA_PRENSA"), GameManager.sala_prensa_nivel,
-		GameManager.sala_prensa_nivel * GameManager.BONUS_SALA_PRENSA,
-		GameManager.coste_sala_prensa(), "sala_prensa")
 
-	_tarjeta_token("res://assets/images/icons_palco_vip.png", tr("ESTADIO_NOMBRE_PALCO_VIP"),
-		GameManager.palco_vip_desbloqueado,
-		GameManager.palco_vip_nivel,
-		GameManager.palco_vip_nivel * GameManager.BONUS_PALCO_VIP,
-		GameManager.coste_palco_vip(),
-		GameManager.COSTE_TOKEN_PALCO_VIP, "palco_vip")
+# Rehace el panel del edificio elegido con las mismas tarjetas de siempre.
+func _construir_panel_seleccion() -> void:
+	for hijo in _zona_panel.get_children():
+		_zona_panel.remove_child(hijo)
+		hijo.queue_free()
+	_boton_seleccion = null
 
-	_tarjeta_token("res://assets/images/icons_academia.png", tr("ESTADIO_NOMBRE_ACADEMIA"),
-		GameManager.academia_desbloqueada,
-		GameManager.academia_nivel,
-		GameManager.academia_nivel * GameManager.BONUS_ACADEMIA,
-		GameManager.coste_academia(),
-		GameManager.COSTE_TOKEN_ACADEMIA, "academia")
-
-	_tarjeta_entrenador()
-	Ui.hacer_labels_flexibles(edificios_container)
+	match _seleccionado:
+		"gradas_norte":
+			_tarjeta_fichas(ICONO_GRADAS, tr("ESTADIO_NOMBRE_GRADAS_NORTE"), GameManager.gradas_norte_nivel,
+				GameManager.gradas_norte_nivel * GameManager.BONUS_GRADAS,
+				GameManager.coste_gradas_norte(), "gradas_norte", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
+		"gradas_sur":
+			_tarjeta_fichas(ICONO_GRADAS, tr("ESTADIO_NOMBRE_GRADAS_SUR"), GameManager.gradas_sur_nivel,
+				GameManager.gradas_sur_nivel * GameManager.BONUS_GRADAS,
+				GameManager.coste_gradas_sur(), "gradas_sur", GameManager.NIVEL_MAXIMO_GRADAS_FONDO)
+		"gradas_este":
+			_tarjeta_fichas(ICONO_GRADAS, tr("ESTADIO_NOMBRE_GRADAS_ESTE"), GameManager.gradas_este_nivel,
+				GameManager.gradas_este_nivel * GameManager.BONUS_GRADAS,
+				GameManager.coste_gradas_este(), "gradas_este", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
+		"gradas_oeste":
+			_tarjeta_fichas(ICONO_GRADAS, tr("ESTADIO_NOMBRE_GRADAS_OESTE"), GameManager.gradas_oeste_nivel,
+				GameManager.gradas_oeste_nivel * GameManager.BONUS_GRADAS,
+				GameManager.coste_gradas_oeste(), "gradas_oeste", GameManager.NIVEL_MAXIMO_GRADAS_LATERAL)
+		"tienda":
+			_tarjeta_fichas("res://assets/images/icons_tienda.png", tr("ESTADIO_NOMBRE_TIENDA"), GameManager.tienda_nivel,
+				GameManager.tienda_nivel * GameManager.BONUS_TIENDA,
+				GameManager.coste_tienda(), "tienda")
+		"cafeteria":
+			_tarjeta_fichas("res://assets/images/icons_cafeteria.png", tr("ESTADIO_NOMBRE_CAFETERIA"), GameManager.cafeteria_nivel,
+				GameManager.cafeteria_nivel * GameManager.BONUS_CAFETERIA,
+				GameManager.coste_cafeteria(), "cafeteria")
+		"sala_prensa":
+			_tarjeta_fichas("res://assets/images/icons_sala_prensa.png", tr("ESTADIO_NOMBRE_SALA_PRENSA"), GameManager.sala_prensa_nivel,
+				GameManager.sala_prensa_nivel * GameManager.BONUS_SALA_PRENSA,
+				GameManager.coste_sala_prensa(), "sala_prensa")
+		"palco_vip":
+			_tarjeta_token("res://assets/images/icons_palco_vip.png", tr("ESTADIO_NOMBRE_PALCO_VIP"),
+				GameManager.palco_vip_desbloqueado,
+				GameManager.palco_vip_nivel,
+				GameManager.palco_vip_nivel * GameManager.BONUS_PALCO_VIP,
+				GameManager.coste_palco_vip(),
+				GameManager.COSTE_TOKEN_PALCO_VIP, "palco_vip")
+		"academia":
+			_tarjeta_token("res://assets/images/icons_academia.png", tr("ESTADIO_NOMBRE_ACADEMIA"),
+				GameManager.academia_desbloqueada,
+				GameManager.academia_nivel,
+				GameManager.academia_nivel * GameManager.BONUS_ACADEMIA,
+				GameManager.coste_academia(),
+				GameManager.COSTE_TOKEN_ACADEMIA, "academia")
+		"entrenador":
+			_tarjeta_entrenador()
+	Ui.hacer_labels_flexibles(_zona_panel)
 
 
 func _crear_icono(ruta: String) -> TextureRect:
@@ -184,7 +285,8 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 	hbox.add_child(vbox)
 	hbox.add_child(btn)
 	panel.add_child(hbox)
-	edificios_container.add_child(panel)
+	_boton_seleccion = btn
+	_zona_panel.add_child(panel)
 
 
 func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nivel: int,
@@ -253,7 +355,8 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 	hbox.add_child(vbox)
 	hbox.add_child(btn)
 	panel.add_child(hbox)
-	edificios_container.add_child(panel)
+	_boton_seleccion = btn
+	_zona_panel.add_child(panel)
 
 
 # Tarjeta especial del Entrenador — 3 estados posibles:
@@ -342,86 +445,37 @@ func _tarjeta_entrenador() -> void:
 	hbox.add_child(vbox)
 	hbox.add_child(btn)
 	panel.add_child(hbox)
-	edificios_container.add_child(panel)
+	_boton_seleccion = btn
+	_zona_panel.add_child(panel)
 
 
+# Solo hay un botón de mejora a la vez (el del edificio elegido): se activa o
+# desactiva según las fichas y los tokens que haya en cada momento.
 func _actualizar_botones() -> void:
-	# ── Filtramos solo los paneles que son tarjetas de edificio de verdad
-	# (3 hijos: icono, vbox, botón). Así, si hay una notificación de hito
-	# visible arriba, no la confundimos con una tarjeta.
-	var tarjetas: Array = []
-	for p in edificios_container.get_children():
-		var hbox = p.get_child(0)
-		if hbox.get_child_count() == 3:
-			tarjetas.append(p)
-
-	var datos: Array = [
-		{"nivel": GameManager.gradas_norte_nivel, "coste": GameManager.coste_gradas_norte(),
-			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_FONDO},
-		{"nivel": GameManager.gradas_sur_nivel,   "coste": GameManager.coste_gradas_sur(),
-			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_FONDO},
-		{"nivel": GameManager.gradas_este_nivel,  "coste": GameManager.coste_gradas_este(),
-			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_LATERAL},
-		{"nivel": GameManager.gradas_oeste_nivel, "coste": GameManager.coste_gradas_oeste(),
-			"es_token": false, "tope": GameManager.NIVEL_MAXIMO_GRADAS_LATERAL},
-		{"nivel": GameManager.tienda_nivel,      "coste": GameManager.coste_tienda(),      "es_token": false},
-		{"nivel": GameManager.cafeteria_nivel,   "coste": GameManager.coste_cafeteria(),   "es_token": false},
-		{"nivel": GameManager.sala_prensa_nivel, "coste": GameManager.coste_sala_prensa(), "es_token": false},
-		{"nivel": GameManager.palco_vip_nivel,   "coste": GameManager.coste_palco_vip(),
-			"es_token": true, "desbloqueado": GameManager.palco_vip_desbloqueado,
-			"coste_tokens": GameManager.COSTE_TOKEN_PALCO_VIP},
-		{"nivel": GameManager.academia_nivel,    "coste": GameManager.coste_academia(),
-			"es_token": true, "desbloqueado": GameManager.academia_desbloqueada,
-			"coste_tokens": GameManager.COSTE_TOKEN_ACADEMIA},
-	]
-
-	for i in min(tarjetas.size(), datos.size()):
-		var btn = tarjetas[i].get_child(0).get_child(2)
-		if not btn is Button:
-			continue
-		var d = datos[i]
-		var tope: int = d.get("tope", GameManager.NIVEL_MAXIMO_EDIFICIO)
-		if d["es_token"] and not d["desbloqueado"]:
-			btn.disabled = GameManager.tokens < d["coste_tokens"]
-		elif GameManager.esta_nivel_maximo(d["nivel"], tope):
-			btn.disabled = true
-		else:
-			btn.disabled = not GameManager.puede_pagar_con_relleno(d["coste"])
-
-	_actualizar_boton_entrenador()
-
-
-# El Entrenador queda FUERA del bucle genérico de arriba porque tiene 3
-# estados posibles en vez de 2 (bloqueado por división / desbloqueable
-# pagando fichas+tokens / mejora normal), y el de "desbloqueable" necesita
-# comprobar DOS monedas a la vez. Se actualiza aquí en cada cambio de
-# fichas o tokens (antes solo se actualizaba reconstruyendo la tarjeta
-# entera, y se quedaba con el botón "congelado" con el estado de cuando
-# se construyó — este era el bug).
-func _actualizar_boton_entrenador() -> void:
-	var hijos: Array = edificios_container.get_children()
-	if hijos.is_empty():
+	if _boton_seleccion == null or not is_instance_valid(_boton_seleccion):
 		return
-	var panel = hijos[hijos.size() - 1]
-	var hbox  = panel.get_child(0)
-	if hbox.get_child_count() != 3:
-		return
-	var btn = hbox.get_child(2)
-	if not btn is Button:
-		return
+	_boton_seleccion.disabled = _boton_desactivado(_seleccionado)
 
-	if GameManager.entrenador_desbloqueado:
-		btn.disabled = (
-			GameManager.esta_nivel_maximo(GameManager.entrenador_nivel)
-			or not GameManager.puede_pagar_con_relleno(GameManager.coste_entrenador())
-		)
-	elif not GameManager.entrenador_desbloqueable_por_division():
-		btn.disabled = true
-	else:
-		btn.disabled = not GameManager.entrenador_desbloqueo_es_gratis() and not GameManager.puede_pagar_con_relleno(
+
+func _boton_desactivado(id: String) -> bool:
+	var d: Dictionary = _datos_edificio(id)
+	# El Entrenador tiene 3 estados (bloqueado por división / desbloqueable
+	# pagando fichas + tokens a la vez / mejora normal).
+	if id == "entrenador":
+		if GameManager.entrenador_desbloqueado:
+			return GameManager.esta_nivel_maximo(GameManager.entrenador_nivel) \
+				or not GameManager.puede_pagar_con_relleno(GameManager.coste_entrenador())
+		if not GameManager.entrenador_desbloqueable_por_division():
+			return true
+		return not GameManager.entrenador_desbloqueo_es_gratis() and not GameManager.puede_pagar_con_relleno(
 			GameManager.COSTE_FICHAS_DESBLOQUEO_ENTRENADOR,
 			GameManager.COSTE_TOKEN_DESBLOQUEO_ENTRENADOR
 		)
+	if d["es_token"] and not d["desbloqueado"]:
+		return GameManager.tokens < d["coste_tokens"]
+	if GameManager.esta_nivel_maximo(d["nivel"], d["tope"]):
+		return true
+	return not GameManager.puede_pagar_con_relleno(d["coste"])
 
 
 # Si tienes las fichas, mejora directamente. Si faltan pero llegan los tokens,
