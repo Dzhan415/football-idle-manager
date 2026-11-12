@@ -1406,99 +1406,6 @@ signal logro_disponible(categoria: String, indice: int, cantidad: int)
 signal logro_alcanzado(categoria: String, cantidad: int, fichas_ganadas: float, tokens_ganados: int)
 
 # ─────────────────────────────────────────
-#  REGISTRO DE BALANCE (temporal, solo pruebas)
-# ─────────────────────────────────────────
-# Pon REGISTRO_ACTIVO en false para apagarlo sin borrar el código.
-const REGISTRO_ACTIVO: bool = true
-const RUTA_REGISTRO: String = "user://registro_balance.csv"
-const RUTA_REGISTRO_COPIA: String = "user://registro_balance_copia_antes_de_columnas.csv"
-
-# Las 3 últimas columnas se añadieron al final para no perder el registro
-# anterior (las filas viejas las llevan vacías):
-#  - relleno_tokens: tokens gastados en un relleno (sin contar el token fijo
-#    del desbloqueo del Entrenador). Solo en las filas "relleno:<edificio>".
-#  - relleno_fichas: fichas que faltaban y cubrió ese relleno.
-#  - horas_desde_cierre: horas reales desde el último guardado (tiempo_cierre)
-#    hasta abrir el juego, SIN el tope offline de 8 h. Solo en "inicio_sesion".
-# La columna "fps" ya es la producción BASE por segundo (sin boost): x60 da
-# la producción por minuto.
-const CABECERA_REGISTRO: String = "fecha_hora,unix,evento,temporada,division,jornada,posicion,resultado,fps,suma_niveles_estadio,fichas,tokens,overall_total,prestigio,relleno_tokens,relleno_fichas,horas_desde_cierre"
-
-# Se rellena en cargar(): horas reales desde el último cierre. -1 = no hay dato
-# (primera partida), y la columna sale vacía.
-var registro_horas_desde_cierre: float = -1.0
-
-# Si el CSV existente tiene la cabecera antigua (14 columnas), la cambia por la
-# nueva. Antes hace una copia de seguridad del archivo entero. Una vez
-# migrado, no hace nada. Se puede borrar cuando acabe la fase de pruebas.
-func _migrar_cabecera_registro() -> void:
-	if not REGISTRO_ACTIVO or not FileAccess.file_exists(RUTA_REGISTRO):
-		return
-	var lectura = FileAccess.open(RUTA_REGISTRO, FileAccess.READ)
-	if lectura == null:
-		return
-	var texto: String = lectura.get_as_text()
-	lectura.close()
-	var salto: int = texto.find("\n")
-	if salto < 0:
-		return
-	if texto.substr(0, salto).contains("relleno_tokens"):
-		return
-	DirAccess.copy_absolute(RUTA_REGISTRO, RUTA_REGISTRO_COPIA)
-	var escritura = FileAccess.open(RUTA_REGISTRO, FileAccess.WRITE)
-	if escritura == null:
-		return
-	escritura.store_string(CABECERA_REGISTRO + texto.substr(salto))
-	escritura.close()
- 
-# Añade UNA línea al CSV con una foto del estado del juego en este momento.
-#  - "evento": qué ha pasado (inicio_sesion, fin_temporada, estadio:<edificio>:<nivel>,
-#    relleno:<edificio>, prestigio)
-#  - "posicion"/"resultado": solo se rellenan en fin_temporada
-#  - "relleno_tokens"/"relleno_fichas": solo en relleno (-1 = columna vacía)
-#  - "horas_desde_cierre": solo en inicio_sesion (-1 = columna vacía)
-func _registrar_balance(evento: String, posicion: int = 0, resultado: String = "", relleno_tokens: int = -1, relleno_fichas: float = -1.0, horas_desde_cierre: float = -1.0) -> void:
-	if not REGISTRO_ACTIVO:
-		return
- 
-	var existe: bool = FileAccess.file_exists(RUTA_REGISTRO)
-	# READ_WRITE no borra el contenido; WRITE crea el archivo nuevo.
-	var archivo = FileAccess.open(RUTA_REGISTRO, FileAccess.READ_WRITE if existe else FileAccess.WRITE)
-	if archivo == null:
-		return
- 
-	if existe:
-		archivo.seek_end()
-	else:
-		archivo.store_line(CABECERA_REGISTRO)
- 
-	var relleno_tokens_txt: String = "" if relleno_tokens < 0 else str(relleno_tokens)
-	var relleno_fichas_txt: String = "" if relleno_fichas < 0.0 else "%.0f" % relleno_fichas
-	var horas_txt: String          = "" if horas_desde_cierre < 0.0 else "%.2f" % horas_desde_cierre
- 
-	var linea: String = "%s,%d,%s,%d,%d,%d,%d,%s,%.2f,%d,%.0f,%d,%d,%d,%s,%s,%s" % [
-		Time.get_datetime_string_from_system(),
-		int(Time.get_unix_time_from_system()),
-		evento,
-		temporada,
-		nivel_division,
-		jornada_actual,
-		posicion,
-		resultado,
-		fichas_por_segundo,
-		_suma_niveles_estadio(),
-		fichas,
-		tokens,
-		overall_total(),
-		nivel_prestigio,
-		relleno_tokens_txt,
-		relleno_fichas_txt,
-		horas_txt,
-	]
-	archivo.store_line(linea)
-	archivo.close()
-
-# ─────────────────────────────────────────
 #  ARRANQUE
 # ─────────────────────────────────────────
 func _ready() -> void:
@@ -1517,17 +1424,11 @@ func _ready() -> void:
 	_verificar_rotacion_mercado_premium()
 	_verificar_reset_diario_videos()
 	registrar_login_diario()
-	# Registro de balance (temporal): cada mejora de Estadio y cada Prestigio
-	# dejan una línea; y una más cada vez que se abre el juego.
-	estadio_mejorado.connect(func(edificio, nivel): _registrar_balance("estadio:%s:%d" % [edificio, nivel]))
-	prestigio_realizado.connect(func(_n): _registrar_balance("prestigio"))
 	# Fase 5 — Tienda: disparadores de ofertas por evento y arranque de ofertas.
 	temporada_finalizada.connect(_on_temporada_para_ofertas)
 	prestigio_realizado.connect(_on_prestigio_para_ofertas)
 	hito_edificio_alcanzado.connect(_on_hito_para_ofertas)
 	actualizar_ofertas()
-	_migrar_cabecera_registro()
-	_registrar_balance("inicio_sesion", 0, "", -1, -1.0, registro_horas_desde_cierre)
 
 
 func _notification(what: int) -> void:
@@ -2045,11 +1946,6 @@ func _con_relleno(coste: float, tokens_extra: int, accion: Callable, id: String 
 		emit_signal("tokens_actualizados", tokens)
 		emit_signal("fichas_actualizadas", fichas)
 	if accion.call():
-		# Registro de balance (temporal): una fila aparte con los tokens
-		# gastados y las fichas que faltaban. La fila "estadio:..." de la
-		# mejora ya salió justo antes, desde la señal estadio_mejorado.
-		if n > 0:
-			_registrar_balance("relleno:%s" % id, 0, "", n, maxf(0.0, coste - fichas_antes))
 		return true
 	if n > 0:
 		tokens += n
@@ -2422,10 +2318,6 @@ func _calcular_fin_temporada() -> void:
 	}
 
 	emit_signal("temporada_finalizada", posicion, total, fichas_bonus, tokens_ganados, resultado_temporada)
-	# Registro de balance (temporal). OJO: la columna "division" de esta fila
-	# ya es la división NUEVA (tras ascender o descender); la jugada va en
-	# "resultado" como "<resultado>/div<n>".
-	_registrar_balance("fin_temporada", posicion, "%s/div%d" % [resultado_temporada, nivel_jugado])
 
 func nueva_temporada() -> void:
 	jornada_actual     = 0
@@ -3646,7 +3538,6 @@ func cargar() -> void:
 	if tiempo_cierre > 0:
 		var ahora: float          = Time.get_unix_time_from_system()
 		var segundos_reales: int  = maxi(0, int(ahora - tiempo_cierre))
-		registro_horas_desde_cierre = segundos_reales / 3600.0
 		var segundos_offline: int = int(ahora - tiempo_cierre)
 		const MAX_OFFLINE_SEGUNDOS: int = 8 * 3600
 		segundos_offline = min(segundos_offline, MAX_OFFLINE_SEGUNDOS)
