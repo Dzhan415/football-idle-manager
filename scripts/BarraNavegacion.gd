@@ -4,18 +4,18 @@ extends PanelContainer
 # ─────────────────────────────────────────────────────────────────────────────
 #  BarraNavegacion — sustituye a la barra de pestañas del TabContainer.
 # ─────────────────────────────────────────────────────────────────────────────
-# El TabContainer sigue existiendo y manda (tab_changed, current_tab,
-# set_tab_hidden...), así que Main.gd, el tutorial y CopaTab.gd no cambian.
+# El TabContainer sigue existiendo y manda (tab_changed, current_tab...),
+# así que Main.gd y el tutorial no cambian.
 # Esta barra solo lo "refleja": un botón por pestaña, todos del MISMO ancho
-# (el ancho total se reparte entre las pestañas visibles: /8 antes del primer
-# prestigio, /9 después, cuando aparece Copa).
+# (el ancho total se reparte entre las pestañas visibles: ahora siempre 8,
+# porque Liga y Copa viven juntas dentro de "Partidos").
 #
 # Cada botón lleva un emoji arriba y el nombre abajo. El texto se encoge solo
 # (de NAV_TEXTO_MAX a NAV_TEXTO_MIN) hasta que cabe en su ancho.
 
 # Emoji de cada pestaña, MISMO orden que el TabContainer de Main.tscn:
-# Club, Mercado, Plantilla, Estadio, Liga, Copa, Historial, Tienda, Ajustes.
-const ICONOS: Array[String] = ["⚽", "🤝", "👥", "🏟️", "📋", "🏆", "📊", "🛒", "⚙️"]
+# Club, Mercado, Plantilla, Estadio, Partidos, Historial, Tienda, Ajustes.
+const ICONOS: Array[String] = ["⚽", "🤝", "👥", "🏟️", "🏆", "📊", "🛒", "⚙️"]
 
 const COLOR_TEXTO_ACTIVO: Color   = Color("#F4C430")
 const COLOR_TEXTO_INACTIVO: Color = Color(1, 1, 1, 0.85)
@@ -26,6 +26,8 @@ var _grupo: ButtonGroup = ButtonGroup.new()
 var _botones: Array[Button] = []
 var _iconos: Array[Label] = []
 var _textos: Array[Label] = []
+# Puntos de aviso por índice de pestaña (se crean al pedirlos con poner_aviso).
+var _avisos: Dictionary = {}
 
 
 func _init() -> void:
@@ -103,8 +105,21 @@ func _crear_boton(indice: int) -> void:
 	_textos.append(texto)
 
 
-# Repinta títulos, visibilidad (Copa oculta hasta el primer prestigio) y la
-# pestaña activa. Main.gd lo llama al cambiar el idioma y CopaTab, vía señal.
+# Enciende o apaga el punto de aviso de una pestaña (esquina superior derecha).
+func poner_aviso(indice: int, mostrar: bool) -> void:
+	if indice < 0 or indice >= _botones.size():
+		return
+	if not _avisos.has(indice):
+		if not mostrar:
+			return
+		var punto := Ui.crear_punto_aviso()
+		_botones[indice].add_child(punto)
+		_avisos[indice] = punto
+	(_avisos[indice] as Control).visible = mostrar
+
+
+# Repinta títulos, visibilidad y la pestaña activa. Main.gd lo llama al
+# cambiar el idioma.
 func refrescar() -> void:
 	if _tabs == null:
 		return

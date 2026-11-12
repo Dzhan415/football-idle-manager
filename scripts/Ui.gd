@@ -50,6 +50,9 @@ const COLOR_DORADO: Color       = Color("#F4C430")
 const COLOR_BLANCO: Color       = Color("#FFFFFF")
 const COLOR_PANEL: Color        = Color(0.04, 0.11, 0.07, 0.97)
 const COLOR_BARRA: Color        = Color(0.039215688, 0.08627451, 0.15686275, 0.95)
+# Punto de aviso ("aquí hay algo por hacer"): rojo con borde blanco para que se
+# vea tanto sobre la barra oscura como sobre un botón verde.
+const COLOR_AVISO: Color        = Color("#E5484D")
 # Textos secundarios. Antes se usaba alfa 0.5 (casi ilegible sobre el fondo
 # verde); 0.75 mantiene la jerarquía y se lee bien.
 const COLOR_TEXTO_SUAVE: Color  = Color(1, 1, 1, 0.75)
@@ -190,6 +193,23 @@ static func crear_icono_ruta(ruta: String, lado: int) -> TextureRect:
 
 static func crear_icono_token(lado: int = ICONO_TOKEN) -> TextureRect:
 	return crear_icono_ruta(RUTA_TOKEN, lado)
+
+
+# Punto de aviso para la esquina superior derecha de un botón. Se añade como
+# hijo del botón (add_child) y se enciende/apaga con .visible. No recibe toques.
+static func crear_punto_aviso(lado: int = 12) -> Panel:
+	var punto := Panel.new()
+	punto.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	punto.add_theme_stylebox_override("panel", crear_estilo(COLOR_AVISO, lado, Color.WHITE, 2))
+	punto.anchor_left = 1.0
+	punto.anchor_right = 1.0
+	punto.anchor_top = 0.0
+	punto.anchor_bottom = 0.0
+	punto.offset_left = -(lado + 6)
+	punto.offset_right = -6
+	punto.offset_top = 6
+	punto.offset_bottom = 6 + lado
+	return punto
 
 
 # Estilo plano reutilizable (tarjetas, paneles, popups por código).

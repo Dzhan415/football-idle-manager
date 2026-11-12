@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" uid="uid://b2r8hlhhtdywt" path="res://scenes/Tabs/HistorialTab.tscn" id="11_wp0k4"]
 [ext_resource type="Script" uid="uid://de54dlfu2kopt" path="res://scripts/PlantillaTab.gd" id="13_qmy6f"]
 [ext_resource type="Script" uid="uid://bfi0elfktc2cq" path="res://scripts/CopaTab.gd" id="14_copa1"]
+[ext_resource type="Script" path="res://scripts/Partidos.gd" id="16_partidos"]
 [ext_resource type="Script" uid="uid://b7ri6awok52aw" path="res://scripts/AjustesTab.gd" id="15_3p2gp"]
 [ext_resource type="Script" uid="uid://b6hgxdcvlj4fx" path="res://scripts/TiendaTab.gd" id="15_cvmbd"]
 
@@ -149,79 +150,83 @@ text = "+0.3/s | Coste: 40"
 layout_mode = 2
 text = "Mejorar"
 
-[node name="Liga" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=786711363]
+[node name="Partidos" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1900000001]
 visible = false
 layout_mode = 2
-theme_override_styles/panel = ExtResource("4_lhr70")
-script = ExtResource("4_rarhs")
+script = ExtResource("16_partidos")
 metadata/_tab_index = 4
 
-[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Liga" unique_id=1909392134]
+[node name="Liga" type="PanelContainer" parent="CanvasLayer/UI/TabContainer/Partidos" unique_id=786711363]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = ExtResource("4_lhr70")
+script = ExtResource("4_rarhs")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Partidos/Liga" unique_id=1909392134]
 layout_mode = 2
 
-[node name="JornadaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1589876121]
+[node name="JornadaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer" unique_id=1589876121]
 layout_mode = 2
 text = "Jornada 1 de 5"
 
-[node name="PuntosLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1727921898]
+[node name="PuntosLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer" unique_id=1727921898]
 layout_mode = 2
 text = "Puntos: 0"
 
-[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1868134081]
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer" unique_id=1868134081]
 layout_mode = 2
 text = "⚽ Jugar Partido"
 
-[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=1512774857]
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer" unique_id=1512774857]
 layout_mode = 2
 
-[node name="ClasificacionScroll" type="ScrollContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer" unique_id=335311297]
+[node name="ClasificacionScroll" type="ScrollContainer" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer" unique_id=335311297]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Liga/VBoxContainer/ClasificacionScroll" unique_id=278952168]
+[node name="ClasificacionContainer" type="GridContainer" parent="CanvasLayer/UI/TabContainer/Partidos/Liga/VBoxContainer/ClasificacionScroll" unique_id=278952168]
 layout_mode = 2
 columns = 6
 
-[node name="Copa" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1134093395]
-visible = false
+[node name="Copa" type="PanelContainer" parent="CanvasLayer/UI/TabContainer/Partidos" unique_id=1134093395]
 layout_mode = 2
+size_flags_vertical = 3
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("14_copa1")
-metadata/_tab_index = 5
 
-[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Copa" unique_id=564974507]
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Partidos/Copa" unique_id=564974507]
 layout_mode = 2
 
-[node name="RondaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1379594225]
+[node name="RondaLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Copa/VBoxContainer" unique_id=1379594225]
 layout_mode = 2
 
-[node name="RivalLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=1563567220]
+[node name="RivalLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Copa/VBoxContainer" unique_id=1563567220]
 layout_mode = 2
 
-[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=2022427316]
+[node name="JugarButton" type="Button" parent="CanvasLayer/UI/TabContainer/Partidos/Copa/VBoxContainer" unique_id=2022427316]
 layout_mode = 2
 
-[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Copa/VBoxContainer" unique_id=659484583]
+[node name="ResultadoLabel" type="Label" parent="CanvasLayer/UI/TabContainer/Partidos/Copa/VBoxContainer" unique_id=659484583]
 layout_mode = 2
 
 [node name="Historial" parent="CanvasLayer/UI/TabContainer" unique_id=1703907071 instance=ExtResource("11_wp0k4")]
 visible = false
 layout_mode = 2
-metadata/_tab_index = 6
+metadata/_tab_index = 5
 
 [node name="Tienda" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=1206434484]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("15_cvmbd")
-metadata/_tab_index = 7
+metadata/_tab_index = 6
 
 [node name="Ajustes" type="PanelContainer" parent="CanvasLayer/UI/TabContainer" unique_id=17792737]
 visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_lhr70")
 script = ExtResource("15_3p2gp")
-metadata/_tab_index = 8
+metadata/_tab_index = 7
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/UI/TabContainer/Ajustes" unique_id=464348420]
 layout_mode = 2

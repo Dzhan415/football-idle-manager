@@ -10,24 +10,28 @@ const TAMANO_ICONO_TOKEN: Vector2 = Vector2(Ui.ICONO_TOKEN, Ui.ICONO_TOKEN)
 
 # ── Tutorial ───────────────────────────────────────────────────────────────
 # Clave del mensaje de cada pestaña, en el MISMO orden que el TabContainer:
-# Club → Mercado → Plantilla → Estadio → Liga → Copa → Historial → Tienda → Ajustes.
+# Club → Mercado → Plantilla → Estadio → Partidos → Historial → Tienda → Ajustes.
 # "" = esa pestaña no tiene mensaje propio (Ajustes, ahora mismo).
+# Partidos (Liga + Copa) tiene dos mensajes: la clave de aquí ("liga") es solo
+# la de reserva; la real la da _clave_de_pestana() según la página visible.
 # Son identificadores (flags del save): NO se traducen.
 # Si algún día cambias el orden de las pestañas, cambia también este array
 # y CLAVES_TITULO_PESTANA.
 const CLAVES_POR_PESTANA: Array[String] = [
-	"club", "mercado", "plantilla", "estadio", "liga", "copa", "historial", "tienda", ""
+	"club", "mercado", "plantilla", "estadio", "liga", "historial", "tienda", ""
 ]
 
 # Clave de traducción del título de cada pestaña, MISMO orden que arriba.
 const CLAVES_TITULO_PESTANA: Array[String] = [
 	"COMUN_PESTANA_CLUB", "COMUN_PESTANA_MERCADO", "COMUN_PESTANA_PLANTILLA",
-	"COMUN_PESTANA_ESTADIO", "COMUN_PESTANA_LIGA", "COMUN_PESTANA_COPA",
+	"COMUN_PESTANA_ESTADIO", "COMUN_PESTANA_PARTIDOS",
 	"COMUN_PESTANA_HISTORIAL", "COMUN_PESTANA_TIENDA", "COMUN_PESTANA_AJUSTES",
 ]
 
 var _tabs: TabContainer
 var _dialogo_ayuda: AcceptDialog
+# Pestaña Partidos (Liga + Copa). Ver Partidos.gd.
+var _partidos: Partidos
 
 # Barra de navegación propia (pestañas del mismo ancho). Ver BarraNavegacion.gd.
 var _nav: BarraNavegacion
@@ -199,13 +203,9 @@ func _ready() -> void:
 	_construir_manual()
 	_aplicar_zona_segura()
 
-	# Copa aparece al primer prestigio (CopaTab la oculta/muestra): la barra
-	# tiene que repartir el ancho entre las pestañas que haya en cada momento.
 	# Ganancias por haber dejado la app en segundo plano SIN que Android la
 	# matara (el cálculo está en GameManager.acreditar_ausencia()).
 	GameManager.offline_earnings_recibidas.connect(func(_f, _s): _mostrar_offline_earnings())
-	GameManager.copa_desbloqueada.connect(_refrescar_nav_diferido)
-	GameManager.prestigio_realizado.connect(func(_n): _refrescar_nav_diferido())
 
 
 # Al volver de segundo plano Android puede haber cambiado la zona segura
@@ -241,13 +241,6 @@ func _on_atras() -> void:
 func _on_ventana_redimensionada() -> void:
 	Ui.aplicar_escala(get_window())
 	_aplicar_zona_segura()
-
-
-# call_deferred: CopaTab cambia la visibilidad en SU manejador de la señal, y
-# así la barra se repinta cuando ya está hecho, sin depender del orden.
-func _refrescar_nav_diferido() -> void:
-	if _nav != null:
-		_nav.refrescar.call_deferred()
 
 
 # HUD de arriba: textos más grandes, producción ocupando el hueco central y
@@ -345,6 +338,9 @@ func _iniciar_tutorial() -> void:
 		return
 	_tabs = encontrados[0]
 	_tabs.tab_changed.connect(_on_tab_changed)
+	_partidos = _tabs.get_node_or_null("Partidos") as Partidos
+	if _partidos != null:
+		_partidos.vista_cambiada.connect(_on_vista_partidos_cambiada)
 	_crear_barra_navegacion()
 	# Antes del await de la intro, para que los títulos salgan traducidos
 	# desde el primer frame.
@@ -362,6 +358,22 @@ func _on_tab_changed(indice: int) -> void:
 	_mostrar_tutorial_de_pestana(indice)
 
 
+# El jugador cambia de Liga a Copa (o al revés) con el selector de Partidos:
+# la primera vez que entra en cada una sale su mensaje.
+func _on_vista_partidos_cambiada(clave: String) -> void:
+	if _partidos != null and _tabs != null and _tabs.current_tab == _partidos.get_index():
+		Tutorial.mostrar_si_no_visto(clave, self)
+
+
+# Clave del mensaje de una pestaña. En Partidos depende de la página visible.
+func _clave_de_pestana(indice: int) -> String:
+	if indice < 0 or indice >= CLAVES_POR_PESTANA.size():
+		return ""
+	if _partidos != null and indice == _partidos.get_index():
+		return _partidos.clave_vista()
+	return CLAVES_POR_PESTANA[indice]
+
+
 # Crea la barra de navegación y la coloca justo encima (o debajo) del
 # TabContainer, dentro del mismo VBox "UI".
 func _crear_barra_navegacion() -> void:
@@ -373,11 +385,13 @@ func _crear_barra_navegacion() -> void:
 	else:
 		ui.move_child(_nav, _tabs.get_index())
 	_nav.configurar(_tabs)
+	# Punto de aviso fijo en Partidos: ahí es donde se juega (siempre hay algo
+	# por jugar o, al acabar la temporada, "Nueva temporada").
+	if _partidos != null:
+		_nav.poner_aviso(_partidos.get_index(), true)
 
 func _mostrar_tutorial_de_pestana(indice: int) -> void:
-	if indice < 0 or indice >= CLAVES_POR_PESTANA.size():
-		return
-	var clave: String = CLAVES_POR_PESTANA[indice]
+	var clave: String = _clave_de_pestana(indice)
 	if clave == "":
 		return
 	Tutorial.mostrar_si_no_visto(clave, self)
@@ -405,10 +419,7 @@ func _on_ayuda_pulsada() -> void:
 		return
 	if _tabs == null:
 		return
-	var indice: int = _tabs.current_tab
-	if indice < 0 or indice >= CLAVES_POR_PESTANA.size():
-		return
-	var clave: String = CLAVES_POR_PESTANA[indice]
+	var clave: String = _clave_de_pestana(_tabs.current_tab)
 	if clave == "":
 		return
 	_dialogo_ayuda = Tutorial.mostrar_ayuda(clave, self)

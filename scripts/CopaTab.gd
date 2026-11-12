@@ -66,7 +66,6 @@ func _ready() -> void:
 		_actualizar_ui()
 	)
 
-	_actualizar_visibilidad_pestaña()
 	_aplicar_textos_estaticos()
 
 # Textos fijos (el botón) y, de paso, los valores dinámicos que también
@@ -95,16 +94,10 @@ func _crear_bracket_container() -> void:
 	vbox.add_child(bracket_container)
 	vbox.move_child(bracket_container, rival_label.get_index() + 1)
 
-# Oculta/muestra esta pestaña en el TabContainer según si ya se ha
-# prestigiado alguna vez. Se hace aquí (no en Main.gd) porque el propio
-# nodo Copa ya sabe cuál es su índice dentro de su padre.
-func _actualizar_visibilidad_pestaña() -> void:
-	var tab_container = get_parent()
-	if tab_container and tab_container.has_method("set_tab_hidden"):
-		tab_container.set_tab_hidden(get_index(), GameManager.nivel_prestigio < 1)
+# La Copa ya no es una pestaña: vive dentro de Partidos (Partidos.gd), que
+# muestra u oculta su selector según si ya se ha prestigiado alguna vez.
 
 func _on_copa_desbloqueada() -> void:
-	_actualizar_visibilidad_pestaña()
 	_actualizar_ui()
 
 func _on_jugar_pressed() -> void:
@@ -354,3 +347,7 @@ func _mostrar_popup_campeon(tokens_ganados: int) -> void:
 
 	_popup_fin.add_child(vbox)
 	add_child(_popup_fin)
+
+	# Celebración al ganar la copa (ver Confeti.gd). Igual que en LigaTab: va
+	# después de montar todo para que el confeti sea el último hijo.
+	Confeti.celebrar_campeon(_popup_fin, trophy, titulo)
