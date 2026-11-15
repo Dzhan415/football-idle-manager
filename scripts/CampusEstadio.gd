@@ -19,6 +19,12 @@ extends Control
 #  - Un edificio o una grada EN OBRAS (ver GameManager: obras con tiempo) se
 #    dibuja con su nivel de siempre, un andamio (o contorno discontinuo) y una
 #    pastilla ámbar con la cuenta atrás. EstadioTab lo avisa con set_obras().
+#  - Ambiente (solo visual, sin balance): público en las gradas (más denso con el
+#    nivel, y una "ola" cuando el estadio va avanzado), focos en las esquinas
+#    (aparecen al llegar a nivel 10 las dos gradas contiguas), banderas que
+#    ondean y paseantes por los caminos de los edificios construidos. Repinta
+#    AMBIENTE_FPS veces por segundo y SOLO con la pestaña a la vista;
+#    AMBIENTE_ACTIVO lo apaga del todo.
 #  - Las zonas táctiles son Buttons transparentes encima del dibujo (no se
 #    usa _gui_input): así vale la regla de scroll táctil de Ui.gd.
 #
@@ -85,6 +91,14 @@ const COLORES_EDIFICIO: Dictionary = {
 	"entrenador":  Color("#D9534F"),
 }
 
+# Ambiente. Apagar AMBIENTE_ACTIVO deja el campus estático (como en la fase 1).
+const AMBIENTE_ACTIVO: bool = true
+const AMBIENTE_FPS: float = 10.0
+const NIVEL_FOCOS: int = 10           # nivel de las 2 gradas contiguas para encender un foco
+const PUBLICO_ESPACIO: float = 5.0    # px entre espectadores
+const OLA_PERIODO: float = 14.0       # segundos por vuelta completa
+const OLA_FRACCION_MIN: float = 0.4   # nivel medio de las gradas (0..1) a partir del cual hay ola
+const COLORES_PUBLICO: Array[Color] = [Color(1, 1, 1, 0.92), Color(0.04, 0.09, 0.2, 0.9), Color(0.9, 0.28, 0.3, 0.92), Color(0.96, 0.77, 0.19, 0.92)]
 const DURACION_CRECER: float = 0.55
 const DURACION_SALTO: float  = 0.45
 
@@ -104,6 +118,9 @@ var _caja_dorada: StyleBoxFlat
 var _caja_obra: StyleBoxFlat
 # Obras en marcha: id -> {"progreso": 0..1, "texto": "01:22"}.
 var _obras: Dictionary = {}
+# Reloj de la animación ambiente (segundos) y su temporizador.
+var _t: float = 0.0
+var _reloj: Timer
 
 
 func _ready() -> void:
@@ -124,6 +141,13 @@ func _ready() -> void:
 	for id in IDS_GRADAS + IDS_EDIFICIOS:
 		_crear_boton(id)
 	_reposicionar()
+
+	if AMBIENTE_ACTIVO:
+		_reloj = Timer.new()
+		_reloj.wait_time = 1.0 / AMBIENTE_FPS
+		_reloj.autostart = true
+		_reloj.timeout.connect(_on_reloj_ambiente)
+		add_child(_reloj)
 
 
 # EstadioTab llama a esto con los datos actuales cada vez que cambian.
@@ -163,6 +187,14 @@ func _crear_boton(id: String) -> void:
 	boton.pressed.connect(func(): edificio_elegido.emit(id))
 	add_child(boton)
 	_botones[id] = boton
+
+
+# Solo avanza (y repinta) con la pestaña a la vista: oculta no gasta batería.
+func _on_reloj_ambiente() -> void:
+	if not is_visible_in_tree():
+		return
+	_t += _reloj.wait_time
+	queue_redraw()
 
 
 func _notification(que: int) -> void:
@@ -248,8 +280,12 @@ func _draw() -> void:
 	_transformar(Vector2.ZERO, 1.0)
 
 	_dibujar_fondo()
+	_dibujar_paseantes()
 	_dibujar_gradas(fuente)
+	_dibujar_publico()
 	_dibujar_campo()
+	_dibujar_focos()
+	_dibujar_banderas()
 	_dibujar_obras_gradas()
 	for id in IDS_GRADAS:
 		_dibujar_pastilla_grada(id, fuente)
@@ -414,6 +450,155 @@ func _dibujar_pastilla_grada(id: String, fuente: Font) -> void:
 		_pastilla(centro, String((_obras[id] as Dictionary).get("texto", "")), false, fuente, true)
 		return
 	_pastilla(centro, str(nivel), maximo, fuente)
+
+
+# ── Ambiente ──────────────────────────────────────────────────────────────
+# Número "aleatorio" estable (0..1) para un par de enteros: el público no
+# parpadea entre repintados porque cada asiento siempre sale igual.
+func _ruido(a: int, b: int) -> float:
+	var h: int = (a * 73856093) ^ (b * 19349663)
+	h = (h ^ (h >> 13)) * 1274126177
+	return float(h & 0xFFFF) / 65535.0
+
+
+# Espectadores en las filas de cada grada. Más densos cuanto más nivel; con las
+# gradas ya avanzadas, una ola da la vuelta al estadio.
+func _dibujar_publico() -> void:
+	var L: float = CAMPO.position.x
+	var R: float = CAMPO.end.x
+	var T: float = CAMPO.position.y
+	var B: float = CAMPO.end.y
+	var tN: float = _grosor("gradas_norte")
+	var tS: float = _grosor("gradas_sur")
+	var tE: float = _grosor("gradas_este")
+	var tO: float = _grosor("gradas_oeste")
+
+	# Nivel medio de las 4 gradas (0..1) para decidir si hay ola.
+	var suma: float = 0.0
+	for g in IDS_GRADAS:
+		var dg: Dictionary = _datos.get(g, {})
+		suma += clampf(float(_nivel_vis.get(g, 0.0)) / maxf(1.0, float(dg.get("tope", 30))), 0.0, 1.0)
+	var con_ola: bool = (suma / 4.0) >= OLA_FRACCION_MIN
+	var frente: float = fposmod(_t / OLA_PERIODO, 1.0)
+
+	for i in range(IDS_GRADAS.size()):
+		var id: String = IDS_GRADAS[i]
+		var d: Dictionary = _datos.get(id, {})
+		var nivel: float = float(_nivel_vis.get(id, 0.0))
+		if nivel < 3.0:
+			continue
+		var densidad: float = clampf(nivel / maxf(1.0, float(d.get("tope", 30))), 0.15, 1.0) * 0.8
+		var grosor: float = _grosor(id)
+		var filas: int = int(grosor / 5.0)
+		for k in range(filas):
+			var f: float = (float(k) + 0.5) / float(filas)
+			# Extremo inicial y final de la fila, según la grada (siguen la diagonal de las esquinas).
+			var a: Vector2
+			var b: Vector2
+			var base_s: float
+			var invertida: bool = false
+			match id:
+				"gradas_norte":
+					a = Vector2(L - tO * f, T - tN * f); b = Vector2(R + tE * f, T - tN * f); base_s = 0.0
+				"gradas_este":
+					a = Vector2(R + tE * f, T - tN * f); b = Vector2(R + tE * f, B + tS * f); base_s = 0.25
+				"gradas_sur":
+					a = Vector2(L - tO * f, B + tS * f); b = Vector2(R + tE * f, B + tS * f); base_s = 0.5; invertida = true
+				_:
+					a = Vector2(L - tO * f, T - tN * f); b = Vector2(L - tO * f, B + tS * f); base_s = 0.75; invertida = true
+			var columnas: int = int(a.distance_to(b) / PUBLICO_ESPACIO)
+			for j in range(columnas):
+				if _ruido(i * 1000 + k, j) > densidad:
+					continue
+				var u: float = (float(j) + 0.5) / float(columnas)
+				var p: Vector2 = a.lerp(b, u)
+				var color: Color = COLORES_PUBLICO[int(_ruido(j, i * 77 + k) * 4.0) % 4]
+				if con_ola:
+					var s: float = base_s + (1.0 - u if invertida else u) * 0.25
+					var dist: float = absf(fposmod(s - frente + 0.5, 1.0) - 0.5)
+					if dist < 0.035:
+						var alzado: float = 2.2 * (1.0 - dist / 0.035)
+						p.y -= alzado
+						color = color.lightened(0.35)
+				draw_rect(Rect2(p.x - 1.0, p.y - 1.0, 2.2, 2.2), color)
+
+
+# Focos en las 4 esquinas: aparecen cuando las dos gradas contiguas llegan a
+# NIVEL_FOCOS. Cada uno proyecta un haz suave sobre el campo.
+func _dibujar_focos() -> void:
+	var L: float = CAMPO.position.x
+	var R: float = CAMPO.end.x
+	var T: float = CAMPO.position.y
+	var B: float = CAMPO.end.y
+	var tN: float = _grosor("gradas_norte")
+	var tS: float = _grosor("gradas_sur")
+	var tE: float = _grosor("gradas_este")
+	var tO: float = _grosor("gradas_oeste")
+	var centro: Vector2 = CAMPO.get_center()
+	# [esquina exterior, desplazamiento hacia fuera, gradas contiguas]
+	var esquinas: Array = [
+		[Vector2(L - tO, T - tN), Vector2(-7, -5), "gradas_norte", "gradas_oeste"],
+		[Vector2(R + tE, T - tN), Vector2(7, -5), "gradas_norte", "gradas_este"],
+		[Vector2(R + tE, B + tS), Vector2(7, 5), "gradas_sur", "gradas_este"],
+		[Vector2(L - tO, B + tS), Vector2(-7, 5), "gradas_sur", "gradas_oeste"],
+	]
+	for n in range(esquinas.size()):
+		var e: Array = esquinas[n]
+		var nivel_min: float = minf(float(_nivel_vis.get(e[2], 0.0)), float(_nivel_vis.get(e[3], 0.0)))
+		if nivel_min < float(NIVEL_FOCOS):
+			continue
+		var base: Vector2 = (e[0] as Vector2) + (e[1] as Vector2)
+		var lampara: Vector2 = base + Vector2(0, -15)
+		var maximo: bool = true
+		for g in [e[2], e[3]]:
+			maximo = maximo and float(_nivel_vis.get(g, 0.0)) >= float((_datos.get(g, {}) as Dictionary).get("tope", 30)) - 0.01
+		# Haz de luz hacia el centro del campo (pulsa muy poco).
+		var pulso: float = 0.03 * sin(_t * 2.0 + float(n))
+		var alfa: float = (0.20 if maximo else 0.12) + pulso
+		var dir: Vector2 = (centro - lampara).normalized()
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([lampara + perp * 2.0, lampara - perp * 2.0,
+			lampara + dir * 120.0 - perp * 34.0, lampara + dir * 120.0 + perp * 34.0]), Color(1.0, 0.96, 0.7, alfa))
+		# Poste y cabeza de la lámpara.
+		draw_line(base, lampara, Color("#8A8F98"), 2.0)
+		draw_rect(Rect2(lampara.x - 5.0, lampara.y - 3.0, 10.0, 5.0), Color("#3A3F47"))
+		for dx in [-3.0, 0.0, 3.0]:
+			draw_rect(Rect2(lampara.x + dx - 1.0, lampara.y - 2.0, 2.0, 3.0), Color("#FFF3B0"))
+
+
+# Dos banderas en el borde exterior de la grada Norte.
+func _dibujar_banderas() -> void:
+	var L: float = CAMPO.position.x
+	var R: float = CAMPO.end.x
+	var T: float = CAMPO.position.y
+	var tN: float = _grosor("gradas_norte")
+	var puntos: Array = [[Vector2(L + 14.0, T - tN - 1.0), Color("#E5484D")], [Vector2(R - 14.0, T - tN - 1.0), Color("#F4C430")]]
+	for n in range(puntos.size()):
+		var mastil: Vector2 = puntos[n][0]
+		var ondeo: float = 2.2 * sin(_t * 3.5 + float(n) * 1.9)
+		draw_line(mastil, mastil + Vector2(0, -16), Color("#EDEDED"), 2.0)
+		draw_colored_polygon(PackedVector2Array([mastil + Vector2(0, -16), mastil + Vector2(12 + ondeo, -13 + ondeo * 0.4), mastil + Vector2(0, -9)]), puntos[n][1])
+
+
+# Personitas que van y vienen por el camino de cada edificio ya construido.
+func _dibujar_paseantes() -> void:
+	var filas: Array = [53.0, 147.0, 241.0]
+	var por_lado: Array = [["tienda", "cafeteria", "sala_prensa"], ["palco_vip", "academia", "entrenador"]]
+	for lado in range(2):
+		var x0: float = 116.0 if lado == 0 else 346.0
+		var x1: float = 148.0 if lado == 0 else 378.0
+		for fila in range(3):
+			var id: String = por_lado[lado][fila]
+			var d: Dictionary = _datos.get(id, {})
+			if not bool(d.get("desbloqueado", true)) or float(_nivel_vis.get(id, 0.0)) < 1.0:
+				continue
+			# Dos paseantes por camino, en fases distintas.
+			for q in range(2):
+				var fase: float = float(lado * 7 + fila * 3 + q) * 1.7
+				var u: float = 0.5 + 0.5 * sin(_t * 0.55 + fase)
+				var pos := Vector2(lerpf(x0, x1, u), float(filas[fila]) + (3.0 if q == 1 else -3.0))
+				draw_circle(pos + Vector2(0, 1.5), 2.1, COLORES_PUBLICO[(lado * 3 + fila + q) % 4].darkened(0.1))
+				draw_circle(pos + Vector2(0, -1.6), 1.4, Color("#F2C9A0"))
 
 
 # Contorno discontinuo ámbar alrededor de las gradas que están en obras.
@@ -602,7 +787,8 @@ func _dibujar_cuerpo(id: String, color: Color, nivel: float, desbloqueado: bool)
 		"academia":
 			var mastil: Vector2 = Vector2(x0 + ancho - 14.0, y_tejado + 5.0)
 			draw_line(mastil, mastil + Vector2(0, -13), Color("#EDEDED"), 2.0)
-			draw_colored_polygon(PackedVector2Array([mastil + Vector2(0, -13), mastil + Vector2(11, -10), mastil + Vector2(0, -7)]), Color("#FF5A5A"))
+			var ondeo: float = 1.8 * sin(_t * 4.0)
+			draw_colored_polygon(PackedVector2Array([mastil + Vector2(0, -13), mastil + Vector2(11 + ondeo, -10 + ondeo * 0.4), mastil + Vector2(0, -7)]), Color("#FF5A5A"))
 		"entrenador":
 			draw_circle(c, 6.0, Color("#FFF3D6"))
 			draw_circle(c, 3.0, color.darkened(0.3))
