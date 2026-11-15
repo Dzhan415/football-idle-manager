@@ -58,6 +58,8 @@ func _ready() -> void:
 		hijo.queue_free()
 	_campus = CampusEstadio.new()
 	_campus.edificio_elegido.connect(_on_edificio_elegido)
+	_campus.set_club(GameManager.club_nombre)
+	GameManager.club_nombre_actualizado.connect(func(nuevo: String): _campus.set_club(nuevo))
 	edificios_container.add_child(_campus)
 	_lbl_huecos = Label.new()
 	_lbl_huecos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -25,6 +25,8 @@ extends Control
 #    ondean y paseantes por los caminos de los edificios construidos. Repinta
 #    AMBIENTE_FPS veces por segundo y SOLO con la pestaña a la vista;
 #    AMBIENTE_ACTIVO lo apaga del todo.
+#  - El círculo central del campo lleva el ESCUDO del club (ver Escudos.gd). Si
+#    todavía no existe el PNG, se dibuja un placeholder con la inicial del club.
 #  - Las zonas táctiles son Buttons transparentes encima del dibujo (no se
 #    usa _gui_input): así vale la regla de scroll táctil de Ui.gd.
 #
@@ -116,6 +118,9 @@ var _estilo_seleccion: StyleBoxFlat
 var _caja_normal: StyleBoxFlat
 var _caja_dorada: StyleBoxFlat
 var _caja_obra: StyleBoxFlat
+# Escudo del club en el centro del campo: la textura real (o null = placeholder).
+var _escudo: Texture2D = null
+var _inicial_club: String = "?"
 # Obras en marcha: id -> {"progreso": 0..1, "texto": "01:22"}.
 var _obras: Dictionary = {}
 # Reloj de la animación ambiente (segundos) y su temporizador.
@@ -137,6 +142,7 @@ func _ready() -> void:
 	_caja_normal = _caja_pastilla(Color(0.04, 0.11, 0.07, 0.92))
 	_caja_dorada = _caja_pastilla(COLOR_MAXIMO)
 	_caja_obra = _caja_pastilla(COLOR_OBRA)
+	_escudo = Escudos.cargar_escudo_club()
 
 	for id in IDS_GRADAS + IDS_EDIFICIOS:
 		_crear_boton(id)
@@ -148,6 +154,12 @@ func _ready() -> void:
 		_reloj.autostart = true
 		_reloj.timeout.connect(_on_reloj_ambiente)
 		add_child(_reloj)
+
+
+# EstadioTab pasa el nombre del club: de ahí sale la inicial del placeholder.
+func set_club(nombre: String) -> void:
+	_inicial_club = Escudos.inicial_de(nombre)
+	queue_redraw()
 
 
 # EstadioTab llama a esto con los datos actuales cada vez que cambian.
@@ -425,8 +437,13 @@ func _dibujar_campo() -> void:
 	var cx: float = CAMPO.position.x + CAMPO.size.x * 0.5
 	var cy: float = CAMPO.position.y + CAMPO.size.y * 0.5
 	draw_line(Vector2(CAMPO.position.x, cy), Vector2(CAMPO.end.x, cy), COLOR_LINEA, 1.5)
-	draw_arc(Vector2(cx, cy), 14.0, 0.0, TAU, 24, COLOR_LINEA, 1.5)
-	draw_circle(Vector2(cx, cy), 1.8, COLOR_LINEA)
+	draw_arc(Vector2(cx, cy), 16.0, 0.0, TAU, 28, COLOR_LINEA, 1.5)
+	# Escudo del club en el centro. Con el PNG real se dibuja la textura; sin él,
+	# un placeholder (escudo genérico con la inicial).
+	if _escudo != null:
+		draw_texture_rect(_escudo, Rect2(cx - 13.0, cy - 13.0, 26.0, 26.0), false)
+	else:
+		Escudos.dibujar_placeholder(self, Vector2(cx, cy - 1.0), 11.0, _inicial_club, get_theme_default_font())
 	# Áreas.
 	draw_rect(Rect2(cx - 28.0, CAMPO.position.y, 56.0, 22.0), COLOR_LINEA, false, 1.5)
 	draw_rect(Rect2(cx - 28.0, CAMPO.end.y - 22.0, 56.0, 22.0), COLOR_LINEA, false, 1.5)
