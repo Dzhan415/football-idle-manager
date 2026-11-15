@@ -476,8 +476,8 @@ const CLAVES_RONDAS_COPA_MAX: Array = [
 	"COMUN_RONDA_SEMIFINAL", "COMUN_RONDA_FINAL"
 ]
 
-# Rondas según nº de partidos de Liga esta temporada (= equipos - 1 de tu
-# división actual). Provincial/Regional (5) -> 3 rondas; 3ª/2ª
+# Rondas según el tamaño de tu liga (= equipos - 1 de tu división actual; NO
+# cuenta la vuelta, así que la Copa sigue teniendo las mismas rondas). Provincial/Regional (5) -> 3 rondas; 3ª/2ª
 # Federación (7-9) -> 4; 1ª Federación/2ª/1ª División (11+) -> 5.
 func _rondas_copa_para_division() -> int:
 	var n: int = rivales.size()
@@ -560,8 +560,41 @@ var copa_goles_contra_totales: int    = 0
 var calendario_temporada: Array = []
 var indice_calendario: int      = 0
 
+# ── LIGA A UNA O DOS VUELTAS ──
+# VUELTAS_LIGA = 2: ida y vuelta (juegas dos veces contra cada rival, así que una
+# liga de N equipos tiene 2×(N-1) jornadas). VUELTAS_LIGA = 1: solo ida, como
+# antes (interruptor para apagarlo).
+# Balance (medido, ver notas del cambio): NO se tocan los premios por partido ni
+# el ancla de precios del Mercado (_fichas_por_temporada_division usa equipos-1
+# a propósito). Resultado: los ingresos POR DÍA no cambian (los partidos que se
+# tocan al día son los mismos, y cada uno paga lo de siempre); lo que cambia es
+# que la temporada dura el doble y el campeón es más fiable (menos azar).
+# FACTOR_PREMIO_PARTIDO_LIGA = 0.5 haría que cada temporada pague lo mismo que
+# antes (a costa de bajar el ingreso por partido).
+const VUELTAS_LIGA: int = 2
+const FACTOR_PREMIO_PARTIDO_LIGA: float = 1.0
+# Cuánto pesa cada punto de overall de diferencia en un partido de LIGA: la
+# probabilidad de ganar es 0.45 + diferencia × PENDIENTE (entre 0.1 y 0.9). Con
+# ida y vuelta el más fuerte gana la liga más veces (hay menos azar); bajar la
+# pendiente devuelve parte de ese azar. Afecta a TODOS los partidos de Liga
+# (los tuyos y los de los rivales entre sí), no a la Copa.
+const PENDIENTE_VICTORIA_LIGA: float = 0.01
+
+# Jornadas que tiene la temporada de Liga (ida y vuelta incluidas).
+func jornadas_totales() -> int:
+	return rivales.size() * VUELTAS_LIGA
+
+# Posición en `rivales` del rival de una jornada: en la vuelta se repite el
+# mismo orden de la ida, así un rival nunca juega dos veces seguidas contra ti.
+func indice_rival_de_jornada(jornada: int) -> int:
+	return jornada % maxi(1, rivales.size())
+
+# ¿Esa jornada es de la vuelta? (siempre false con VUELTAS_LIGA = 1)
+func es_jornada_de_vuelta(jornada: int) -> bool:
+	return jornada >= rivales.size()
+
 func _generar_calendario_temporada() -> void:
-	var n_liga: int = rivales.size()
+	var n_liga: int = jornadas_totales()
 	copa_rondas_totales = _rondas_copa_para_division() if nivel_prestigio >= 1 else 0
 	var total: int = n_liga + copa_rondas_totales
 
@@ -602,6 +635,13 @@ func _cerrar_copa_temporada() -> void:
 	copa_decidida = true
 	for i in range(indice_calendario, calendario_temporada.size()):
 		calendario_temporada[i] = "L"
+	# Los turnos de Copa que sobran NO se quedan como partidos de Liga de más:
+	# se recorta el calendario a los partidos de Liga que de verdad quedan (más el
+	# turno de Copa que se está cerrando, que _avanzar_calendario() deja atrás).
+	# Así el calendario no enseña casillas que nunca se jugarán, y al acabar la
+	# Liga el turno pasa a "ninguno".
+	var liga_restante: int = maxi(0, jornadas_totales() - jornada_actual)
+	calendario_temporada.resize(mini(calendario_temporada.size(), indice_calendario + 1 + liga_restante))
 
 signal copa_partido_jugado(resultado: Dictionary)
 signal copa_desbloqueada
@@ -2278,6 +2318,8 @@ func _fichas_por_temporada_division(nivel_div: int) -> float:
 	var ficha_media_partido: float = (tabla["victoria"] + tabla["empate"] + tabla["derrota"]) / 3.0
 
 	var indice_division: int = clamp(nivel_div - 1, 0, CONFIG_DIVISIONES.size() - 1)
+	# A propósito NO se multiplica por VUELTAS_LIGA: así el precio del Mercado no
+	# cambia con la ida y vuelta (ver el bloque LIGA A UNA O DOS VUELTAS).
 	var partidos_temporada: int = CONFIG_DIVISIONES[indice_division]["equipos"] - 1
 
 	return ficha_media_partido * partidos_temporada
@@ -3353,12 +3395,13 @@ func _registrar_mayor_victoria(rival: String, gf: int, gc: int) -> void:
 func simular_partido() -> Dictionary:
 	if turno_actual() != "liga":
 		return {"error": "no_toca_liga"}
-	if jornada_actual >= rivales.size():
+	if jornada_actual >= jornadas_totales():
 		return {"error": "temporada_terminada"}
 
-	var rival         = rivales[jornada_actual]
+	var indice_rival: int = indice_rival_de_jornada(jornada_actual)
+	var rival         = rivales[indice_rival]
 	var diferencia    = overall_total() - rival["overall"]
-	var prob_victoria = clamp(0.45 + diferencia * 0.01, 0.1, 0.9)
+	var prob_victoria = clamp(0.45 + diferencia * PENDIENTE_VICTORIA_LIGA, 0.1, 0.9)
 	var tirada        = randf()
 	var resultado_texto: String
 	var goles_local: int
@@ -3412,10 +3455,10 @@ func simular_partido() -> Dictionary:
 	partidos_totales += 1
 	_comprobar_logros_partidos()
 
-	simular_jornada_rivales(jornada_actual)
+	simular_jornada_rivales(indice_rival)
 	jornada_actual += 1
 
-	if jornada_actual >= rivales.size():
+	if jornada_actual >= jornadas_totales():
 		_calcular_fin_temporada()
 
 	# Bloque 1 (rebalance post-v0.6.0, Opción B): la recompensa fija de
@@ -3424,7 +3467,7 @@ func simular_partido() -> Dictionary:
 	# jugando, no solo en el idle pasivo. Rebalance post-v0.7.1: se usa
 	# _produccion_efectiva_partido() en vez de fichas_por_segundo directo,
 	# para que el bonus no se dispare sin límite si te pasas invirtiendo.
-	var recompensa: float = _obtener_recompensa_partido(resultado_texto) + _produccion_efectiva_partido() * PESO_PRODUCCION_PARTIDO
+	var recompensa: float = (_obtener_recompensa_partido(resultado_texto) + _produccion_efectiva_partido() * PESO_PRODUCCION_PARTIDO) * FACTOR_PREMIO_PARTIDO_LIGA
 	añadir_fichas(recompensa)
 
 	var resultado = {
@@ -3454,7 +3497,7 @@ func _simular_partido_rival(idx_local: int, idx_visitante: int) -> void:
 	var local     = rivales[idx_local]
 	var visitante = rivales[idx_visitante]
 	var dif           = local["overall"] - visitante["overall"]
-	var prob_victoria = clamp(0.45 + dif * 0.01, 0.1, 0.9)
+	var prob_victoria = clamp(0.45 + dif * PENDIENTE_VICTORIA_LIGA, 0.1, 0.9)
 	var tirada        = randf()
 	var goles_local: int
 	var goles_visitante: int

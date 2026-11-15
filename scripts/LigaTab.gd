@@ -146,7 +146,7 @@ func _on_jugar_pressed() -> void:
 	# para cuando se cerró el juego con el popup de fin de temporada abierto
 	# (el popup no se guarda, y sin esto la Liga se quedaba bloqueada).
 	# nueva_temporada() emite temporada_iniciada, que repinta la pestaña.
-	if GameManager.jornada_actual >= GameManager.rivales.size():
+	if GameManager.jornada_actual >= GameManager.jornadas_totales():
 		GameManager.nueva_temporada()
 		return
 	# Toca Copa: el botón es un atajo a la página de Copa.
@@ -182,7 +182,7 @@ func _texto_ultimo_partido() -> String:
 	]
 
 func _actualizar_ui() -> void:
-	var jornadas_totales = GameManager.rivales.size()
+	var jornadas_totales = GameManager.jornadas_totales()
 	var division_texto   = GameManager.get_nombre_division()
 	if GameManager.jornada_actual >= jornadas_totales:
 		jornada_label.text = tr("LIGA_TEMPORADA_FINALIZADA").format({"division": division_texto})

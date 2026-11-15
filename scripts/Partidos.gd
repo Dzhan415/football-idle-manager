@@ -156,11 +156,17 @@ func _refrescar() -> void:
 func _texto_proximo() -> String:
 	match GameManager.turno_actual():
 		"liga":
+			if GameManager.jornada_actual >= GameManager.jornadas_totales():
+				return tr("PARTIDOS_TEMPORADA_COMPLETA")
 			var rival: Dictionary = {}
-			if GameManager.jornada_actual < GameManager.rivales.size():
-				rival = GameManager.rivales[GameManager.jornada_actual]
-			return tr("PARTIDOS_PROXIMO_LIGA").format({
-				"n": GameManager.jornada_actual + 1, "total": GameManager.rivales.size(),
+			if GameManager.jornada_actual < GameManager.jornadas_totales():
+				rival = GameManager.rivales[GameManager.indice_rival_de_jornada(GameManager.jornada_actual)]
+			# Con ida y vuelta se indica en cuál va: "(ida)" / "(vuelta)".
+			var clave: String = "PARTIDOS_PROXIMO_LIGA"
+			if GameManager.VUELTAS_LIGA > 1:
+				clave = "PARTIDOS_PROXIMO_LIGA_VUELTA" if GameManager.es_jornada_de_vuelta(GameManager.jornada_actual) else "PARTIDOS_PROXIMO_LIGA_IDA"
+			return tr(clave).format({
+				"n": GameManager.jornada_actual + 1, "total": GameManager.jornadas_totales(),
 				"rival": rival.get("nombre", "?"), "ovr": rival.get("overall", "?"),
 			})
 		"copa":
