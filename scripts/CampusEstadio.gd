@@ -16,6 +16,9 @@ extends Control
 #    siguen bloqueados salen como silueta gris con un candado.
 #  - Al subir un nivel, el edificio da un salto con destello dorado y la
 #    grada crece despacio en vez de cambiar de golpe.
+#  - Un edificio o una grada EN OBRAS (ver GameManager: obras con tiempo) se
+#    dibuja con su nivel de siempre, un andamio (o contorno discontinuo) y una
+#    pastilla ámbar con la cuenta atrás. EstadioTab lo avisa con set_obras().
 #  - Las zonas táctiles son Buttons transparentes encima del dibujo (no se
 #    usa _gui_input): así vale la regla de scroll táctil de Ui.gd.
 #
@@ -64,6 +67,8 @@ const COLOR_CAMPO_A: Color   = Color("#2E9A4E")
 const COLOR_CAMPO_B: Color   = Color("#278A44")
 const COLOR_LINEA: Color     = Color(1, 1, 1, 0.85)
 const COLOR_MAXIMO: Color    = Ui.COLOR_DORADO
+const COLOR_OBRA: Color      = Color("#F4A100")
+const COLOR_ANDAMIO: Color   = Color("#FFD866")
 const COLORES_TIER: Array[Color] = [
 	Color("#8A8F98"),   # 0-9   hormigón
 	Color("#2F6FDB"),   # 10-19 azul
@@ -96,6 +101,9 @@ var _esc: float = 1.0
 var _estilo_seleccion: StyleBoxFlat
 var _caja_normal: StyleBoxFlat
 var _caja_dorada: StyleBoxFlat
+var _caja_obra: StyleBoxFlat
+# Obras en marcha: id -> {"progreso": 0..1, "texto": "01:22"}.
+var _obras: Dictionary = {}
 
 
 func _ready() -> void:
@@ -111,6 +119,7 @@ func _ready() -> void:
 
 	_caja_normal = _caja_pastilla(Color(0.04, 0.11, 0.07, 0.92))
 	_caja_dorada = _caja_pastilla(COLOR_MAXIMO)
+	_caja_obra = _caja_pastilla(COLOR_OBRA)
 
 	for id in IDS_GRADAS + IDS_EDIFICIOS:
 		_crear_boton(id)
@@ -135,6 +144,12 @@ func refrescar(datos: Dictionary) -> void:
 
 func set_seleccion(id: String) -> void:
 	_seleccion = id
+	queue_redraw()
+
+
+# EstadioTab lo llama al cambiar las obras y cada segundo (cuenta atrás).
+func set_obras(obras: Dictionary) -> void:
+	_obras = obras
 	queue_redraw()
 
 
@@ -235,6 +250,7 @@ func _draw() -> void:
 	_dibujar_fondo()
 	_dibujar_gradas(fuente)
 	_dibujar_campo()
+	_dibujar_obras_gradas()
 	for id in IDS_GRADAS:
 		_dibujar_pastilla_grada(id, fuente)
 	_dibujar_seleccion_grada()
@@ -394,7 +410,31 @@ func _dibujar_pastilla_grada(id: String, fuente: Font) -> void:
 	var d: Dictionary = _datos.get(id, {})
 	var nivel: int = int(round(float(_nivel_vis.get(id, 0.0))))
 	var maximo: bool = nivel >= int(d.get("tope", 30))
+	if _obras.has(id):
+		_pastilla(centro, String((_obras[id] as Dictionary).get("texto", "")), false, fuente, true)
+		return
 	_pastilla(centro, str(nivel), maximo, fuente)
+
+
+# Contorno discontinuo ámbar alrededor de las gradas que están en obras.
+func _dibujar_obras_gradas() -> void:
+	for id in IDS_GRADAS:
+		if not _obras.has(id):
+			continue
+		var p: PackedVector2Array = _poligono_grada(id)
+		for i in range(p.size()):
+			_linea_discontinua(p[i], p[(i + 1) % p.size()], COLOR_ANDAMIO, 3.0)
+
+
+func _linea_discontinua(a: Vector2, b: Vector2, color: Color, grosor: float) -> void:
+	var largo: float = a.distance_to(b)
+	if largo < 0.5:
+		return
+	var dir: Vector2 = (b - a) / largo
+	var d: float = 0.0
+	while d < largo:
+		draw_line(a + dir * d, a + dir * minf(d + 6.0, largo), color, grosor)
+		d += 11.0
 
 
 func _dibujar_seleccion_grada() -> void:
@@ -406,12 +446,13 @@ func _dibujar_seleccion_grada() -> void:
 
 
 # Pastilla redonda con un texto corto (nivel). Centrada en "centro".
-func _pastilla(centro: Vector2, texto: String, dorada: bool, fuente: Font) -> void:
+func _pastilla(centro: Vector2, texto: String, dorada: bool, fuente: Font, obra: bool = false) -> void:
 	var tam: int = 11
 	var ancho: float = maxf(20.0, fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x + 10.0)
 	var rect := Rect2(centro - Vector2(ancho * 0.5, 7.5), Vector2(ancho, 15.0))
-	var texto_color: Color = Color("#1A1A1A") if dorada else Color.WHITE
-	draw_style_box(_caja_dorada if dorada else _caja_normal, rect)
+	var texto_color: Color = Color("#1A1A1A") if (dorada or obra) else Color.WHITE
+	var caja: StyleBoxFlat = _caja_obra if obra else (_caja_dorada if dorada else _caja_normal)
+	draw_style_box(caja, rect)
 	draw_string(fuente, Vector2(rect.position.x, rect.position.y + 11.5), texto,
 		HORIZONTAL_ALIGNMENT_CENTER, ancho, tam, texto_color)
 
@@ -458,7 +499,10 @@ func _dibujar_edificio(id: String, fuente: Font) -> void:
 	_dibujar_nombre(fuente, nombre, 72.0, color_nombre)
 	if desbloqueado:
 		var n: int = int(round(nivel))
-		_pastilla(Vector2(ANCHO_SLOT * 0.5, 82.0), tr("ESTADIO_CAMPUS_NIVEL").format({"n": n}), n >= tope, fuente)
+		if _obras.has(id):
+			_pastilla(Vector2(ANCHO_SLOT * 0.5, 82.0), String((_obras[id] as Dictionary).get("texto", "")), false, fuente, true)
+		else:
+			_pastilla(Vector2(ANCHO_SLOT * 0.5, 82.0), tr("ESTADIO_CAMPUS_NIVEL").format({"n": n}), n >= tope, fuente)
 
 	# Marca de selección y destello de subida.
 	if _seleccion == id:
@@ -563,6 +607,27 @@ func _dibujar_cuerpo(id: String, color: Color, nivel: float, desbloqueado: bool)
 			draw_circle(c, 6.0, Color("#FFF3D6"))
 			draw_circle(c, 3.0, color.darkened(0.3))
 			draw_rect(Rect2(c.x + 4.0, c.y - 3.0, 10.0, 5.0), Color("#FFF3D6"))
+	if _obras.has(id):
+		_dibujar_andamio(x0, ancho, y_tejado)
+
+
+# Andamio de obra: postes, travesaños y diagonales amarillos sobre el edificio.
+func _dibujar_andamio(x0: float, ancho: float, y_tejado: float) -> void:
+	var arriba: float = y_tejado - 4.0
+	var abajo: float = HUELLA_BASE_Y + 3.0
+	var medio: float = (arriba + abajo) * 0.5
+	var izq: float = x0 - 4.0
+	var der: float = x0 + ancho + 4.0
+	var centro: float = x0 + ancho * 0.5
+	for px in [izq, centro, der]:
+		draw_line(Vector2(px, arriba), Vector2(px, abajo), COLOR_ANDAMIO, 2.0)
+	for py in [arriba, medio, abajo]:
+		draw_line(Vector2(izq, py), Vector2(der, py), COLOR_ANDAMIO, 2.0)
+	var diag: Color = Color(COLOR_ANDAMIO.r, COLOR_ANDAMIO.g, COLOR_ANDAMIO.b, 0.75)
+	draw_line(Vector2(izq, abajo), Vector2(centro, medio), diag, 1.5)
+	draw_line(Vector2(centro, abajo), Vector2(der, medio), diag, 1.5)
+	draw_line(Vector2(izq, medio), Vector2(centro, arriba), diag, 1.5)
+	draw_line(Vector2(centro, medio), Vector2(der, arriba), diag, 1.5)
 
 
 func _dibujar_candado(c: Vector2) -> void:

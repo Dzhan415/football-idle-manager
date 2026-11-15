@@ -14,7 +14,21 @@ var _zona_panel: VBoxContainer
 var _seleccionado: String = "gradas_norte"
 var _boton_seleccion: Button = null
 
+# Contador "Obras 2/3" y tarjeta "en obras" (se refresca cada segundo).
+var _lbl_huecos: Label
+var _obra_id: String = ""
+var _obra_barra: ProgressBar = null
+var _obra_lbl: Label = null
+var _obra_btn_tokens: Button = null
+var _obra_btn_video: Button = null
+
 const ICONO_GRADAS: String = "res://assets/images/icons_gradas.png"
+const ICONOS_EDIFICIO: Dictionary = {
+	"gradas_norte": ICONO_GRADAS, "gradas_sur": ICONO_GRADAS, "gradas_este": ICONO_GRADAS, "gradas_oeste": ICONO_GRADAS,
+	"tienda": "res://assets/images/icons_tienda.png", "cafeteria": "res://assets/images/icons_cafeteria.png",
+	"sala_prensa": "res://assets/images/icons_sala_prensa.png", "palco_vip": "res://assets/images/icons_palco_vip.png",
+	"academia": "res://assets/images/icons_academia.png", "entrenador": "res://assets/images/icons_entrenador.png",
+}
 
 # Clave de traducción del nombre de cada edificio, por id (para el aviso de
 # relleno con tokens).
@@ -45,6 +59,10 @@ func _ready() -> void:
 	_campus = CampusEstadio.new()
 	_campus.edificio_elegido.connect(_on_edificio_elegido)
 	edificios_container.add_child(_campus)
+	_lbl_huecos = Label.new()
+	_lbl_huecos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_huecos.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+	edificios_container.add_child(_lbl_huecos)
 	_zona_panel = VBoxContainer.new()
 	edificios_container.add_child(_zona_panel)
 	visibility_changed.connect(_on_visibilidad_cambiada)
@@ -52,6 +70,13 @@ func _ready() -> void:
 	GameManager.fichas_actualizadas.connect(func(_x): _actualizar_botones())
 	GameManager.tokens_actualizados.connect(func(_t): _actualizar_botones())
 	GameManager.estadio_mejorado.connect(func(_e, _n): _construir_edificios())
+	# Obras con tiempo: empezar, acelerar o terminar una cambia el panel y el campus.
+	GameManager.obras_actualizadas.connect(_construir_edificios)
+	var reloj := Timer.new()
+	reloj.wait_time = 1.0
+	reloj.autostart = true
+	reloj.timeout.connect(_on_reloj_obras)
+	add_child(reloj)
 	GameManager.hito_edificio_alcanzado.connect(_on_hito_edificio_alcanzado)
 	# El Entrenador se desbloquea por división (no por edificio), así que
 	# necesita reconstruirse también al terminar cada temporada, que es
@@ -89,7 +114,9 @@ func _reconstruir_edificios() -> void:
 		return
 	_edificios_sucios = false
 	_campus.refrescar(_datos_campus())
+	_campus.set_obras(_datos_obras())
 	_campus.set_seleccion(_seleccionado)
+	_actualizar_cabecera_huecos()
 	_construir_panel_seleccion()
 
 
@@ -110,6 +137,36 @@ func _datos_campus() -> Dictionary:
 			"nombre": tr(CLAVES_NOMBRE_EDIFICIO[id]),
 		}
 	return datos
+
+
+# Obras en marcha para el dibujo del campus: id -> {progreso, texto de cuenta atrás}.
+func _datos_obras() -> Dictionary:
+	var datos: Dictionary = {}
+	for o in GameManager.obras_en_curso:
+		var id: String = String(o["id"])
+		var restante: int = GameManager.obra_segundos_restantes(id)
+		var dur: float = maxf(1.0, float(o.get("dur", 1.0)))
+		datos[id] = {
+			"progreso": clampf(1.0 - float(restante) / dur, 0.0, 1.0),
+			"texto": Utilidades.formatear_cuenta_atras(restante),
+		}
+	return datos
+
+
+func _actualizar_cabecera_huecos() -> void:
+	_lbl_huecos.visible = GameManager.OBRAS_ACTIVAS
+	_lbl_huecos.text = tr("ESTADIO_OBRAS_HUECOS").format({
+		"n": GameManager.obras_en_curso.size(), "max": GameManager.OBRA_HUECOS
+	})
+
+
+# Cada segundo (solo con la pestaña a la vista y obras en marcha): cuenta atrás
+# del campus y de la tarjeta "en obras". No reconstruye nada.
+func _on_reloj_obras() -> void:
+	if not is_visible_in_tree() or GameManager.obras_en_curso.is_empty():
+		return
+	_campus.set_obras(_datos_obras())
+	_actualizar_obra_ui()
 
 
 # Nivel, tope, coste y estado de un edificio. Es la única tabla de "qué es cada
@@ -171,6 +228,17 @@ func _construir_panel_seleccion() -> void:
 		_zona_panel.remove_child(hijo)
 		hijo.queue_free()
 	_boton_seleccion = null
+	_obra_id = ""
+	_obra_barra = null
+	_obra_lbl = null
+	_obra_btn_tokens = null
+	_obra_btn_video = null
+
+	# Edificio en obras: en vez de la tarjeta de mejora, su cuenta atrás.
+	if GameManager.obra_en_curso(_seleccionado):
+		_tarjeta_obra(_seleccionado)
+		Ui.hacer_labels_flexibles(_zona_panel)
+		return
 
 	match _seleccionado:
 		"gradas_norte":
@@ -218,6 +286,17 @@ func _construir_panel_seleccion() -> void:
 		"entrenador":
 			_tarjeta_entrenador()
 	Ui.hacer_labels_flexibles(_zona_panel)
+	_actualizar_botones()
+
+
+# "⏱ Obra: 2 min": lo que tardará la mejora al nivel siguiente.
+func _añadir_linea_duracion(vbox: VBoxContainer, nivel_actual: int) -> void:
+	if not GameManager.OBRAS_ACTIVAS:
+		return
+	var lbl := Label.new()
+	lbl.text = tr("ESTADIO_OBRA_DURACION").format({"t": Utilidades.formatear_espera(GameManager.obra_segundos_para_nivel(nivel_actual + 1))})
+	lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+	vbox.add_child(lbl)
 
 
 func _crear_icono(ruta: String) -> TextureRect:
@@ -270,6 +349,8 @@ func _tarjeta_fichas(icono_ruta: String, nombre: String, nivel: int, produccion:
 		info.text = "+%.1f/s  |  💵 %s" % [produccion, Utilidades.formatear_numero(coste)]
 	info.add_theme_color_override("font_color", Ui.COLOR_TEXTO_OK)
 	vbox.add_child(info)
+	if not al_maximo:
+		_añadir_linea_duracion(vbox, nivel)
 
 	var btn = Button.new()
 	btn.custom_minimum_size = Vector2(Ui.ANCHO_BOTON_MEDIO, 0)
@@ -324,6 +405,8 @@ func _tarjeta_token(icono_ruta: String, nombre: String, desbloqueado: bool, nive
 		info.add_theme_color_override("font_color", Ui.COLOR_TEXTO_OK)
 		vbox.add_child(titulo)
 		vbox.add_child(info)
+		if not al_maximo:
+			_añadir_linea_duracion(vbox, nivel)
 
 		if al_maximo:
 			btn.text     = tr("COMUN_BOTON_NIVEL_MAXIMO")
@@ -449,12 +532,113 @@ func _tarjeta_entrenador() -> void:
 	_zona_panel.add_child(panel)
 
 
+# Tarjeta del edificio EN OBRAS: título (nivel ➜ nivel+1), barra, cuenta atrás y
+# los dos botones para acelerar (tokens = terminar del todo; vídeo = quita minutos).
+func _tarjeta_obra(id: String) -> void:
+	var nivel: int = GameManager._nivel_edificio(id)
+	var panel = Ui.crear_panel_tarjeta()
+	var todo := VBoxContainer.new()
+	todo.add_theme_constant_override("separation", 8)
+
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 12)
+	fila.add_child(_crear_icono(ICONOS_EDIFICIO.get(id, ICONO_GRADAS)))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var titulo := Label.new()
+	titulo.text = tr("ESTADIO_OBRA_TITULO").format({
+		"nombre": tr(CLAVES_NOMBRE_EDIFICIO.get(id, "")), "de": nivel, "a": nivel + 1
+	})
+	col.add_child(titulo)
+	_obra_barra = Ui.crear_barra_progreso()
+	col.add_child(_obra_barra)
+	_obra_lbl = Label.new()
+	_obra_lbl.add_theme_color_override("font_color", Color("#F4A100"))
+	col.add_child(_obra_lbl)
+	fila.add_child(col)
+	todo.add_child(fila)
+
+	var botones := HBoxContainer.new()
+	botones.add_theme_constant_override("separation", 8)
+	_obra_btn_tokens = Button.new()
+	_obra_btn_tokens.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_obra_btn_tokens.pressed.connect(_on_terminar_obra_tokens.bind(id))
+	botones.add_child(_obra_btn_tokens)
+	_obra_btn_video = Button.new()
+	_obra_btn_video.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_obra_btn_video.pressed.connect(_on_acelerar_obra_video.bind(id))
+	botones.add_child(_obra_btn_video)
+	todo.add_child(botones)
+
+	panel.add_child(todo)
+	_zona_panel.add_child(panel)
+	_obra_id = id
+	_actualizar_obra_ui()
+
+
+# Barra, cuenta atrás y estado de los dos botones de la tarjeta "en obras".
+func _actualizar_obra_ui() -> void:
+	if _obra_id == "" or _obra_barra == null or not is_instance_valid(_obra_barra):
+		return
+	var o: Dictionary = GameManager.obra_de(_obra_id)
+	if o.is_empty():
+		return
+	var restante: int = GameManager.obra_segundos_restantes(_obra_id)
+	_obra_barra.value = clampf(1.0 - float(restante) / maxf(1.0, float(o.get("dur", 1.0))), 0.0, 1.0)
+	_obra_lbl.text = tr("ESTADIO_OBRA_EN_CURSO").format({"t": Utilidades.formatear_cuenta_atras(restante)})
+
+	var coste: int = GameManager.tokens_para_acelerar(restante)
+	if coste == 0:
+		_obra_btn_tokens.text = tr("COMUN_TERMINAR_YA")
+	else:
+		_obra_btn_tokens.text = tr("COMUN_TERMINAR_TOKEN_UNO" if coste == 1 else "COMUN_TERMINAR_TOKENS").format({"n": coste})
+	_obra_btn_tokens.disabled = GameManager.tokens < coste
+
+	if GameManager.puede_ver_video():
+		_obra_btn_video.text = tr("COMUN_VIDEO_QUITA").format({"min": int(GameManager.VIDEO_ACELERAR_SEGUNDOS / 60.0)})
+		_obra_btn_video.disabled = false
+	elif GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
+		_obra_btn_video.text = tr("COMUN_VIDEO_SIN_HOY")
+		_obra_btn_video.disabled = true
+	else:
+		_obra_btn_video.text = tr("COMUN_VIDEO_EN").format({"t": Utilidades.formatear_ms(GameManager.segundos_para_siguiente_video())})
+		_obra_btn_video.disabled = true
+
+
+# Terminar con tokens: gratis si quedan ≤ 60 s; si no, pide confirmación.
+func _on_terminar_obra_tokens(id: String) -> void:
+	var coste: int = GameManager.tokens_para_acelerar(GameManager.obra_segundos_restantes(id))
+	if coste == 0:
+		GameManager.acelerar_obra_con_tokens(id)
+		return
+	Ui.confirmar_gasto_tokens(self, tr(CLAVES_NOMBRE_EDIFICIO.get(id, "")), coste,
+		func(): GameManager.acelerar_obra_con_tokens(id))
+
+
+# Mientras no haya AdMob (Fase 5), el vídeo se da por visto, como en el Club.
+func _on_acelerar_obra_video(id: String) -> void:
+	GameManager.acelerar_obra_con_video(id)
+
+
 # Solo hay un botón de mejora a la vez (el del edificio elegido): se activa o
 # desactiva según las fichas y los tokens que haya en cada momento.
 func _actualizar_botones() -> void:
+	# Tarjeta "en obras": se refresca su propia cuenta atrás y botones.
+	if _obra_btn_tokens != null and is_instance_valid(_obra_btn_tokens):
+		_actualizar_obra_ui()
+		return
 	if _boton_seleccion == null or not is_instance_valid(_boton_seleccion):
 		return
+	# Si es un botón de MEJORAR (no de desbloquear), con las 3 obras ocupadas
+	# pasa a decir "Sin huecos".
+	var d: Dictionary = _datos_edificio(_seleccionado)
+	if d["desbloqueado"] and not GameManager.esta_nivel_maximo(d["nivel"], d["tope"]):
+		_boton_seleccion.text = tr("ESTADIO_SIN_HUECOS") if _sin_huecos() else tr("COMUN_MEJORAR")
 	_boton_seleccion.disabled = _boton_desactivado(_seleccionado)
+
+
+func _sin_huecos() -> bool:
+	return GameManager.OBRAS_ACTIVAS and GameManager.obras_huecos_libres() == 0
 
 
 func _boton_desactivado(id: String) -> bool:
@@ -463,7 +647,7 @@ func _boton_desactivado(id: String) -> bool:
 	# pagando fichas + tokens a la vez / mejora normal).
 	if id == "entrenador":
 		if GameManager.entrenador_desbloqueado:
-			return GameManager.esta_nivel_maximo(GameManager.entrenador_nivel) \
+			return GameManager.esta_nivel_maximo(GameManager.entrenador_nivel) or _sin_huecos() \
 				or not GameManager.puede_pagar_con_relleno(GameManager.coste_entrenador())
 		if not GameManager.entrenador_desbloqueable_por_division():
 			return true
@@ -473,7 +657,7 @@ func _boton_desactivado(id: String) -> bool:
 		)
 	if d["es_token"] and not d["desbloqueado"]:
 		return GameManager.tokens < d["coste_tokens"]
-	if GameManager.esta_nivel_maximo(d["nivel"], d["tope"]):
+	if GameManager.esta_nivel_maximo(d["nivel"], d["tope"]) or _sin_huecos():
 		return true
 	return not GameManager.puede_pagar_con_relleno(d["coste"])
 

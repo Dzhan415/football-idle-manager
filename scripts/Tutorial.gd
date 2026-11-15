@@ -44,6 +44,9 @@ func _texto_formateado(clave: String) -> String:
 	return tr("TUTORIAL_" + clave.to_upper()).format({
 		"club": GameManager.nombre_club_mostrado(),
 		"division": GameManager.nombre_division_por_nivel(GameManager.NIVEL_DIVISION_MAXIMO),
+		# Obras y entrenamientos con tiempo (tutoriales de Estadio y Plantilla).
+		"obras_huecos": GameManager.OBRA_HUECOS,
+		"entrenos_huecos": GameManager.ENTRENAMIENTO_HUECOS,
 	})
 
 # ── Contextual por pantalla ───────────────────────────────────────────────

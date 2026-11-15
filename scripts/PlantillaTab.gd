@@ -45,6 +45,11 @@ var _lista_diferida: bool = false
 var botones_vender: Array = []
 var timer_vender: Timer
 
+# Entrenamientos con tiempo: contador "💪 Entrenamientos: 2/3" y las tarjetas de
+# jugadores que están entrenando (se refrescan cada segundo, sin reconstruir).
+var huecos_label: Label
+var entrenando_ui: Array = []
+
 
 func _ready() -> void:
 	# Toda la UI se construye por código, igual que en ClubTab.gd.
@@ -66,6 +71,10 @@ func _ready() -> void:
 	aviso_label.visible       = false
 	vbox.add_child(aviso_label)
 
+	huecos_label = _crear_label("", Ui.FUENTE_PEQUENA, Ui.COLOR_TEXTO_SUAVE, false)
+	huecos_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(huecos_label)
+
 	jugadores_container = VBoxContainer.new()
 	jugadores_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	jugadores_container.add_theme_constant_override("separation", Ui.SEPARACION)
@@ -80,6 +89,13 @@ func _ready() -> void:
 	timer_vender.timeout.connect(_actualizar_botones_vender)
 	add_child(timer_vender)
 
+	# Cuenta atrás de los entrenamientos: cada segundo, solo a la vista.
+	var reloj_entrenamientos := Timer.new()
+	reloj_entrenamientos.wait_time = 1.0
+	reloj_entrenamientos.autostart = true
+	reloj_entrenamientos.timeout.connect(_on_reloj_entrenamientos)
+	add_child(reloj_entrenamientos)
+	GameManager.entrenamientos_actualizados.connect(_construir_lista)
 	GameManager.plantilla_actualizada.connect(_construir_lista)
 	visibility_changed.connect(_on_visibilidad_cambiada)
 	GameManager.overall_actualizado.connect(func(_o): _actualizar_overall_label())
@@ -156,6 +172,8 @@ func _reconstruir_lista() -> void:
 		child.queue_free()
 	botones_entrenar.clear()
 	botones_vender.clear()
+	entrenando_ui.clear()
+	_actualizar_cabecera_huecos()
 
 	if GameManager.plantilla.is_empty():
 		var contenedor_vacio := VBoxContainer.new()
@@ -280,6 +298,18 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> VBoxContainer:
 		})
 	vbox.add_child(entrenamiento_lbl)
 
+	# Entrenando ahora mismo: cuenta atrás y botones para acelerar. No hay fila
+	# de Entrenar/Vender (no se puede vender mientras entrena).
+	if GameManager.jugador_entrenando(indice):
+		_completar_tarjeta_entrenando(tarjeta, vbox, entrenamiento_lbl, indice, nivel_ent)
+		return tarjeta
+	if GameManager.ENTRENAMIENTOS_ACTIVOS and nivel_ent < GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
+		var duracion_lbl := Label.new()
+		duracion_lbl.add_theme_font_size_override("font_size", Ui.FUENTE_PEQUENA)
+		duracion_lbl.add_theme_color_override("font_color", Ui.COLOR_TEXTO_SUAVE)
+		duracion_lbl.text = tr("PLANTILLA_ENTRENAMIENTO_DURACION").format({"t": Utilidades.formatear_espera(GameManager.entrenamiento_segundos(jugador, nivel_ent + 1))})
+		vbox.add_child(duracion_lbl)
+
 	# ── Botones, en su propia fila y a todo el ancho ─────────────────────
 	var fila_botones := HBoxContainer.new()
 	fila_botones.add_theme_constant_override("separation", Ui.SEPARACION)
@@ -295,8 +325,10 @@ func _crear_tarjeta_jugador(jugador: Dictionary, indice: int) -> VBoxContainer:
 	else:
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
 		# Una sola línea ahora que el botón tiene todo el ancho de media fila.
-		btn_entrenar.text     = tr("PLANTILLA_BOTON_ENTRENAR") + "  💵 " + Utilidades.formatear_numero(coste)
-		btn_entrenar.disabled = GameManager.fichas < coste
+		btn_entrenar.text     = _texto_boton_entrenar(coste)
+		btn_entrenar.disabled = GameManager.fichas < coste or _sin_huecos_entrenar()
+		if _sin_huecos_entrenar():
+			btn_entrenar.text = tr("PLANTILLA_SIN_HUECOS")
 		btn_entrenar.pressed.connect(_on_entrenar_pressed.bind(indice))
 		botones_entrenar.append({"boton": btn_entrenar, "indice": indice})
 	fila_botones.add_child(btn_entrenar)
@@ -372,7 +404,9 @@ func _actualizar_botones_entrenar() -> void:
 		if jugador.get("nivel_entrenamiento", 0) >= GameManager.NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
 			continue
 		var coste: int = GameManager.coste_entrenamiento_jugador(indice)
-		item["boton"].disabled = GameManager.fichas < coste
+		var sin_huecos: bool = _sin_huecos_entrenar()
+		item["boton"].text     = tr("PLANTILLA_SIN_HUECOS") if sin_huecos else _texto_boton_entrenar(coste)
+		item["boton"].disabled = sin_huecos or GameManager.fichas < coste
 
 
 # Texto/estado del botón Vender según el cooldown de 12h. Se reutiliza
@@ -397,6 +431,107 @@ func _actualizar_botones_vender() -> void:
 		if indice < 0 or indice >= GameManager.plantilla.size():
 			continue
 		_actualizar_texto_boton_vender(item["boton"], indice)
+
+
+func _texto_boton_entrenar(coste: int) -> String:
+	return tr("PLANTILLA_BOTON_ENTRENAR") + "  💵 " + Utilidades.formatear_numero(coste)
+
+
+func _sin_huecos_entrenar() -> bool:
+	return GameManager.ENTRENAMIENTOS_ACTIVOS and GameManager.entrenamientos_huecos_libres() == 0
+
+
+func _actualizar_cabecera_huecos() -> void:
+	huecos_label.visible = GameManager.ENTRENAMIENTOS_ACTIVOS and not GameManager.plantilla.is_empty()
+	huecos_label.text = tr("PLANTILLA_ENTRENAMIENTOS_HUECOS").format({
+		"n": GameManager.entrenamientos_en_curso.size(), "max": GameManager.ENTRENAMIENTO_HUECOS
+	})
+
+
+# Tarjeta de un jugador que está entrenando: barra, cuenta atrás y los botones
+# para acelerar (tokens = terminar del todo; vídeo = quita minutos).
+func _completar_tarjeta_entrenando(tarjeta: VBoxContainer, vbox: VBoxContainer, lbl: Label, indice: int, nivel_ent: int) -> void:
+	lbl.add_theme_color_override("font_color", Color("#F4A100"))
+	var barra: ProgressBar = Ui.crear_barra_progreso()
+	vbox.add_child(barra)
+
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", Ui.SEPARACION)
+	tarjeta.add_child(fila)
+	var btn_tokens := Button.new()
+	btn_tokens.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_tokens.pressed.connect(_on_terminar_entrenamiento_tokens.bind(int(GameManager.plantilla[indice]["uid"])))
+	fila.add_child(btn_tokens)
+	var btn_video := Button.new()
+	btn_video.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_video.pressed.connect(_on_acelerar_entrenamiento_video.bind(int(GameManager.plantilla[indice]["uid"])))
+	fila.add_child(btn_video)
+
+	var item: Dictionary = {"uid": int(GameManager.plantilla[indice]["uid"]), "nivel": nivel_ent,
+		"lbl": lbl, "barra": barra, "btn_tokens": btn_tokens, "btn_video": btn_video}
+	entrenando_ui.append(item)
+	_actualizar_entrenando_item(item)
+
+
+func _actualizar_entrenando_item(item: Dictionary) -> void:
+	var indice: int = GameManager.indice_jugador_por_uid(item["uid"])
+	if indice < 0 or not is_instance_valid(item["lbl"]):
+		return
+	var e: Dictionary = GameManager.entrenamiento_de(item["uid"])
+	if e.is_empty():
+		return
+	var restante: int = GameManager.entrenamiento_segundos_restantes(indice)
+	item["barra"].value = clampf(1.0 - float(restante) / maxf(1.0, float(e.get("dur", 1.0))), 0.0, 1.0)
+	item["lbl"].text = tr("PLANTILLA_ENTRENANDO").format({
+		"de": item["nivel"], "a": int(item["nivel"]) + 1, "t": Utilidades.formatear_cuenta_atras(restante)
+	})
+	var coste: int = GameManager.tokens_para_acelerar(restante)
+	if coste == 0:
+		item["btn_tokens"].text = tr("COMUN_TERMINAR_YA")
+	else:
+		item["btn_tokens"].text = tr("COMUN_TERMINAR_TOKEN_UNO" if coste == 1 else "COMUN_TERMINAR_TOKENS").format({"n": coste})
+	item["btn_tokens"].disabled = GameManager.tokens < coste
+
+	if GameManager.puede_ver_video():
+		item["btn_video"].text = tr("COMUN_VIDEO_QUITA").format({"min": int(GameManager.VIDEO_ACELERAR_SEGUNDOS / 60.0)})
+		item["btn_video"].disabled = false
+	elif GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
+		item["btn_video"].text = tr("COMUN_VIDEO_SIN_HOY")
+		item["btn_video"].disabled = true
+	else:
+		item["btn_video"].text = tr("COMUN_VIDEO_EN").format({"t": Utilidades.formatear_ms(GameManager.segundos_para_siguiente_video())})
+		item["btn_video"].disabled = true
+
+
+# Cada segundo (solo a la vista y con entrenamientos en marcha).
+func _on_reloj_entrenamientos() -> void:
+	if not is_visible_in_tree() or entrenando_ui.is_empty():
+		return
+	for item in entrenando_ui:
+		_actualizar_entrenando_item(item)
+
+
+# Se identifica al jugador por su uid (la posición cambia si se vende otro).
+func _on_terminar_entrenamiento_tokens(uid: int) -> void:
+	var indice: int = GameManager.indice_jugador_por_uid(uid)
+	if indice < 0:
+		return
+	var coste: int = GameManager.tokens_para_acelerar(GameManager.entrenamiento_segundos_restantes(indice))
+	if coste == 0:
+		GameManager.acelerar_entrenamiento_con_tokens(indice)
+		return
+	Ui.confirmar_gasto_tokens(self, String(GameManager.plantilla[indice]["nombre"]), coste, func():
+		var i: int = GameManager.indice_jugador_por_uid(uid)
+		if i >= 0:
+			GameManager.acelerar_entrenamiento_con_tokens(i)
+	)
+
+
+# Mientras no haya AdMob (Fase 5), el vídeo se da por visto, como en el Club.
+func _on_acelerar_entrenamiento_video(uid: int) -> void:
+	var indice: int = GameManager.indice_jugador_por_uid(uid)
+	if indice >= 0:
+		GameManager.acelerar_entrenamiento_con_video(indice)
 
 
 # ─────────────────────────────────────────

@@ -51,6 +51,7 @@ const SECCIONES_MANUAL: Array[Dictionary] = [
 	{"id": "divisiones", "titulo": "MANUAL_SECCION_DIVISIONES"},
 	{"id": "prestigio",  "titulo": "MANUAL_SECCION_PRESTIGIO"},
 	{"id": "economia",   "titulo": "MANUAL_SECCION_ECONOMIA"},
+	{"id": "obras",      "titulo": "MANUAL_SECCION_OBRAS"},
 	{"id": "overall",    "titulo": "MANUAL_SECCION_OVERALL"},
 	{"id": "ayudas",     "titulo": "MANUAL_SECCION_AYUDAS"},
 ]
@@ -69,6 +70,9 @@ const PARRAFOS_MANUAL: Dictionary = {
 		"MANUAL_ECONOMIA_TOKENS_P3",
 		"MANUAL_ECONOMIA_RELLENO_TITULO", "MANUAL_ECONOMIA_RELLENO_P1",
 		"MANUAL_ECONOMIA_LOTES_TITULO", "MANUAL_ECONOMIA_LOTES_P1", "MANUAL_ECONOMIA_LOTES_P2",
+	],
+	"obras": [
+		"MANUAL_OBRAS_TITULO", "MANUAL_OBRAS_P1", "MANUAL_OBRAS_P2", "MANUAL_OBRAS_P3", "MANUAL_OBRAS_P4",
 	],
 	"overall": [
 		"MANUAL_OVERALL_TITULO", "MANUAL_OVERALL_P1", "MANUAL_OVERALL_P2",
@@ -138,6 +142,12 @@ func _numeros_manual() -> Dictionary:
 		"ciclo_especial": GameManager.VIDEOS_POR_CICLO_ESPECIAL,
 		"cooldown_min": roundi(GameManager.VIDEO_COOLDOWN_SEGUNDOS / 60.0),
 		"max_videos": GameManager.VIDEOS_MAXIMOS_DIA,
+		# Obras y entrenamientos con tiempo.
+		"obras_huecos": GameManager.OBRA_HUECOS,
+		"entrenos_huecos": GameManager.ENTRENAMIENTO_HUECOS,
+		"token_min": roundi(GameManager.ACELERAR_SEGUNDOS_POR_TOKEN / 60.0),
+		"gratis_seg": GameManager.ACELERAR_GRATIS_SEGUNDOS,
+		"video_obra_min": roundi(GameManager.VIDEO_ACELERAR_SEGUNDOS / 60.0),
 		"offline_doble_min": roundi(GameManager.OFFLINE_DOBLE_MINUTOS_MINIMOS),
 		"horas_offline": HORAS_OFFLINE_MANUAL,
 		"boost_mult": roundi(GameManager.BOOST_MULTIPLICADOR),

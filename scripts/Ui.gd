@@ -195,6 +195,39 @@ static func crear_icono_token(lado: int = ICONO_TOKEN) -> TextureRect:
 	return crear_icono_ruta(RUTA_TOKEN, lado)
 
 
+# Barra de progreso (0..1) para obras y entrenamientos: fondo oscuro y relleno ámbar.
+static func crear_barra_progreso() -> ProgressBar:
+	var barra := ProgressBar.new()
+	barra.min_value = 0.0
+	barra.max_value = 1.0
+	barra.step = 0.001
+	barra.show_percentage = false
+	barra.custom_minimum_size = Vector2(0, 12)
+	barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	barra.add_theme_stylebox_override("background", crear_estilo(Color(0, 0, 0, 0.40), 6))
+	barra.add_theme_stylebox_override("fill", crear_estilo(Color("#F4A100"), 6))
+	return barra
+
+
+# Confirmación de gastar tokens para terminar una obra o un entrenamiento.
+# "padre" es el nodo al que se cuelga el diálogo (modal). Solo se llama si el
+# coste es > 0: terminar gratis (quedan ≤ 60 s) no pide confirmación.
+static func confirmar_gasto_tokens(padre: Node, nombre: String, n_tokens: int, accion: Callable) -> void:
+	var dialogo := ConfirmationDialog.new()
+	dialogo.title = padre.tr("COMUN_TERMINAR_CONFIRMAR_TITULO")
+	dialogo.dialog_text = padre.tr("COMUN_TERMINAR_CONFIRMAR_UNO" if n_tokens == 1 else "COMUN_TERMINAR_CONFIRMAR").format({"nombre": nombre, "n": n_tokens})
+	preparar_dialogo_texto(dialogo, padre.get_viewport().get_visible_rect().size.x)
+	dialogo.get_ok_button().text = padre.tr("ESTADIO_RELLENO_PAGAR_UNO" if n_tokens == 1 else "ESTADIO_RELLENO_PAGAR").format({"n": n_tokens})
+	dialogo.get_cancel_button().text = padre.tr("ESTADIO_RELLENO_ESPERAR")
+	dialogo.confirmed.connect(func():
+		accion.call()
+		dialogo.queue_free()
+	)
+	dialogo.canceled.connect(dialogo.queue_free)
+	padre.add_child(dialogo)
+	dialogo.popup_centered()
+
+
 # Punto de aviso para la esquina superior derecha de un botón. Se añade como
 # hijo del botón (add_child) y se enciende/apaga con .visible. No recibe toques.
 static func crear_punto_aviso(lado: int = 12) -> Panel:

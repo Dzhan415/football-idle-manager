@@ -132,10 +132,14 @@ const NIVEL_MAXIMO_EDIFICIO: int        = 50
 # NIVEL_TRAMO_COSTE y ×1.14 por nivel a partir de ahí. Ajustada tras simular
 # la fórmula real de producción (15 oct 2026): objetivo ~6 semanas para
 # completar el Estadio con 3 aperturas al día. Valores iniciales: recalibrar
+# con un registro CSV en guardado limpio.
+# Nov 2026: tramo 2 de ×1.14 a ×1.13 para compensar las obras con tiempo (ver
+# OBRAS Y ENTRENAMIENTOS CON TIEMPO): con curva intermedia y 3 huecos el
+# simulador da ~47 días, como antes de las esperas (48).
 # OJO: el entrenamiento de jugadores (tope 10) no sale nunca del tramo 1.
 const NIVEL_TRAMO_COSTE: int            = 10
 const MULTIPLICADOR_COSTE_TRAMO1: float = 1.8
-const MULTIPLICADOR_COSTE_TRAMO2: float = 1.14
+const MULTIPLICADOR_COSTE_TRAMO2: float = 1.13
 
 const PALCO_VIP_TOKENS_BASE: int   = 2
 const PALCO_VIP_TOKENS_MULT: float = 1.6
@@ -849,7 +853,8 @@ var boost_segundos_restantes: int  = 0
 # falta. Precio proporcional a lo que produces: cada token "vale" estos
 # minutos de producción BASE (sin el boost, para que el boost no abarate el
 # relleno). 30 min por token = el mismo ritmo que el Boost ×2 (2 tokens por 1 h
-# de producción extra). (Bloque 1, tarea A): se queda en 30.
+# de producción extra). Calibrado con el registro CSV el 25 oct 2026
+# (Bloque 1, tarea A): se queda en 30.
 const MINUTOS_POR_TOKEN: float = 30.0
 
 # ─────────────────────────────────────────
@@ -1534,6 +1539,7 @@ func acreditar_ausencia() -> void:
 	if boost_segundos_restantes > 0:
 		boost_segundos_restantes = maxi(0, boost_segundos_restantes - segundos_reales)
 		emit_signal("boost_actualizado")
+	_procesar_tiempos()
 	guardar()
 	emit_signal("offline_earnings_recibidas", fichas_offline, segundos_offline)
 
@@ -1547,6 +1553,7 @@ func _on_idle_tick() -> void:
 		if boost_segundos_restantes == 0:
 			emit_signal("boost_actualizado")
 	añadir_fichas(fichas_por_segundo * multiplicador)
+	_procesar_tiempos()
 
 
 # ─────────────────────────────────────────
@@ -1677,83 +1684,27 @@ func coste_palco_vip() -> int:   return int(round(_coste_exponencial(COSTE_BASE_
 func coste_academia() -> int:    return int(round(_coste_exponencial(COSTE_BASE_ACADEMIA,    academia_nivel) * _multiplicador_coste_prestigio()))
 func coste_entrenador() -> int:  return int(round(_coste_exponencial(COSTE_BASE_ENTRENADOR,  entrenador_nivel) * _multiplicador_coste_prestigio()))
 
-# Función genérica compartida por las 4 gradas, para no repetir 4 veces
-# el mismo cuerpo con solo el nombre de la variable cambiado.
-func _mejorar_grada(nivel_actual: int, coste: int, tope: int) -> int:
-	if esta_nivel_maximo(nivel_actual, tope):
-		return -1
-	if gastar_fichas(coste):
-		return nivel_actual + 1
-	return -1
-
-func mejorar_gradas_norte() -> bool:
-	var nuevo: int = _mejorar_grada(gradas_norte_nivel, coste_gradas_norte(), NIVEL_MAXIMO_GRADAS_FONDO)
-	if nuevo < 0: return false
-	gradas_norte_nivel = nuevo
-	recalcular_produccion()
-	emit_signal("estadio_mejorado", "Gradas Norte", gradas_norte_nivel)
-	_comprobar_logros_estadio()
-	return true
-
-func mejorar_gradas_sur() -> bool:
-	var nuevo: int = _mejorar_grada(gradas_sur_nivel, coste_gradas_sur(), NIVEL_MAXIMO_GRADAS_FONDO)
-	if nuevo < 0: return false
-	gradas_sur_nivel = nuevo
-	recalcular_produccion()
-	emit_signal("estadio_mejorado", "Gradas Sur", gradas_sur_nivel)
-	_comprobar_logros_estadio()
-	return true
-
-func mejorar_gradas_este() -> bool:
-	var nuevo: int = _mejorar_grada(gradas_este_nivel, coste_gradas_este(), NIVEL_MAXIMO_GRADAS_LATERAL)
-	if nuevo < 0: return false
-	gradas_este_nivel = nuevo
-	recalcular_produccion()
-	emit_signal("estadio_mejorado", "Gradas Este", gradas_este_nivel)
-	_comprobar_logros_estadio()
-	return true
-
-func mejorar_gradas_oeste() -> bool:
-	var nuevo: int = _mejorar_grada(gradas_oeste_nivel, coste_gradas_oeste(), NIVEL_MAXIMO_GRADAS_LATERAL)
-	if nuevo < 0: return false
-	gradas_oeste_nivel = nuevo
-	recalcular_produccion()
-	emit_signal("estadio_mejorado", "Gradas Oeste", gradas_oeste_nivel)
-	_comprobar_logros_estadio()
-	return true
-
-func mejorar_tienda() -> bool:
-	if esta_nivel_maximo(tienda_nivel):
+# Cada mejorar_*() es "cobrar + aplicar el nivel". Aplicar el nivel (subir el
+# nivel, recalcular producción, señales, hitos y logros) vive en
+# _aplicar_nivel_edificio(), porque con las obras con tiempo se COBRA al empezar
+# y se APLICA al terminar (ver OBRAS Y ENTRENAMIENTOS CON TIEMPO).
+func _mejorar_con_cobro(id: String) -> bool:
+	if not _edificio_desbloqueado(id):
 		return false
-	if gastar_fichas(coste_tienda()):
-		tienda_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Tienda", tienda_nivel)
-		_comprobar_logros_estadio()
-		return true
-	return false
-
-func mejorar_cafeteria() -> bool:
-	if esta_nivel_maximo(cafeteria_nivel):
+	if esta_nivel_maximo(_nivel_edificio(id), _tope_edificio(id)):
 		return false
-	if gastar_fichas(coste_cafeteria()):
-		cafeteria_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Cafetería", cafeteria_nivel)
-		_comprobar_logros_estadio()
-		return true
-	return false
-
-func mejorar_sala_prensa() -> bool:
-	if esta_nivel_maximo(sala_prensa_nivel):
+	if not gastar_fichas(_coste_edificio(id)):
 		return false
-	if gastar_fichas(coste_sala_prensa()):
-		sala_prensa_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Sala de Prensa", sala_prensa_nivel)
-		_comprobar_logros_estadio()
-		return true
-	return false
+	_aplicar_nivel_edificio(id)
+	return true
+
+func mejorar_gradas_norte() -> bool: return _mejorar_con_cobro("gradas_norte")
+func mejorar_gradas_sur() -> bool:   return _mejorar_con_cobro("gradas_sur")
+func mejorar_gradas_este() -> bool:  return _mejorar_con_cobro("gradas_este")
+func mejorar_gradas_oeste() -> bool: return _mejorar_con_cobro("gradas_oeste")
+func mejorar_tienda() -> bool:       return _mejorar_con_cobro("tienda")
+func mejorar_cafeteria() -> bool:    return _mejorar_con_cobro("cafeteria")
+func mejorar_sala_prensa() -> bool:  return _mejorar_con_cobro("sala_prensa")
 
 func desbloquear_palco_vip() -> bool:
 	if palco_vip_desbloqueado or tokens < COSTE_TOKEN_PALCO_VIP:
@@ -1766,19 +1717,7 @@ func desbloquear_palco_vip() -> bool:
 	_comprobar_logros_estadio()
 	return true
 
-func mejorar_palco_vip() -> bool:
-	if not palco_vip_desbloqueado:
-		return false
-	if esta_nivel_maximo(palco_vip_nivel):
-		return false
-	if gastar_fichas(coste_palco_vip()):
-		palco_vip_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
-		_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "ESTADIO_NOMBRE_PALCO_VIP")
-		_comprobar_logros_estadio()
-		return true
-	return false
+func mejorar_palco_vip() -> bool: return _mejorar_con_cobro("palco_vip")
 
 func desbloquear_academia() -> bool:
 	if academia_desbloqueada or tokens < COSTE_TOKEN_ACADEMIA:
@@ -1791,19 +1730,7 @@ func desbloquear_academia() -> bool:
 	_comprobar_logros_estadio()
 	return true
 
-func mejorar_academia() -> bool:
-	if not academia_desbloqueada:
-		return false
-	if esta_nivel_maximo(academia_nivel):
-		return false
-	if gastar_fichas(coste_academia()):
-		academia_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Academia", academia_nivel)
-		_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "ESTADIO_NOMBRE_ACADEMIA")
-		_comprobar_logros_estadio()
-		return true
-	return false
+func mejorar_academia() -> bool: return _mejorar_con_cobro("academia")
 
 
 # ─────────────────────────────────────────
@@ -1859,19 +1786,7 @@ func desbloquear_entrenador() -> bool:
 
 	return true
 
-func mejorar_entrenador() -> bool:
-	if not entrenador_desbloqueado:
-		return false
-	if esta_nivel_maximo(entrenador_nivel):
-		return false
-	if gastar_fichas(coste_entrenador()):
-		entrenador_nivel += 1
-		recalcular_produccion()
-		emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
-		emit_signal("overall_actualizado", overall_total())
-		_comprobar_logros_estadio()
-		return true
-	return false
+func mejorar_entrenador() -> bool: return _mejorar_con_cobro("entrenador")
 
 # ─────────────────────────────────────────
 #  RELLENO DE FICHAS CON TOKENS — lógica
@@ -1958,7 +1873,7 @@ func mejorar_edificio_con_relleno(id: String) -> bool:
 	var coste: int = _coste_edificio(id)
 	if coste < 0:
 		return false
-	return _con_relleno(float(coste), 0, func(): return _mejorar_edificio(id), id)
+	return _con_relleno(float(coste), 0, func(): return _empezar_mejora(id), id)
 
 # Desbloqueo del Entrenador (fichas + 1 token): el relleno cubre solo las
 # fichas; el token del desbloqueo se cobra aparte, como siempre. Si ya se
@@ -2078,6 +1993,7 @@ func prestigiar() -> bool:
 	# Reset de Plantilla-lite completa (Bloque 3) — así no se arranca
 	# con overall gratis de la plantilla vieja
 	plantilla.clear()
+	_cancelar_tiempos_por_prestigio()
 
 	# Reset de la temporada EN CURSO (vuelves a división 1 con marcador
 	# limpio); NO se toca "temporada" (contador de por vida, sigue
@@ -2433,6 +2349,7 @@ func fichar_jugador(indice: int) -> bool:
 		"nivel_entrenamiento":  0,
 		"precio_pagado":        jugador["precio"],
 		"fecha_fichaje_timestamp": Time.get_unix_time_from_system(),
+		"uid":                  _nuevo_uid_jugador(),
 	})
 
 	mercado_jugadores.remove_at(indice)
@@ -2650,6 +2567,7 @@ func fichar_jugador_premium(indice: int) -> bool:
 		"nivel_entrenamiento":  0,
 		"precio_pagado":        jugador["precio_fichas"],
 		"fecha_fichaje_timestamp": Time.get_unix_time_from_system(),
+		"uid":                  _nuevo_uid_jugador(),
 	})
 
 	mercado_premium.remove_at(indice)
@@ -2695,13 +2613,14 @@ func entrenar_jugador(indice: int) -> bool:
 	var jugador: Dictionary = plantilla[indice]
 	if jugador["nivel_entrenamiento"] >= NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
 		return false
+	# Con tiempo: se cobra ahora y el nivel llega al terminar (ver OBRAS Y
+	# ENTRENAMIENTOS CON TIEMPO). Apagado, vuelve a ser instantáneo.
+	if ENTRENAMIENTOS_ACTIVOS:
+		return iniciar_entrenamiento(indice)
 	var coste: int = coste_entrenamiento_jugador(indice)
 	if not gastar_fichas(coste):
 		return false
-	jugador["nivel_entrenamiento"] += 1
-	emit_signal("plantilla_actualizada")
-	emit_signal("overall_actualizado", overall_total())
-	guardar()
+	_aplicar_entrenamiento(indice)
 	return true
 
 # Suma agregada de bono de entrenamiento de TODOS los jugadores de la
@@ -2739,6 +2658,10 @@ func _overall_equipo_base() -> int:
 func puede_vender_jugador(indice: int) -> bool:
 	if indice < 0 or indice >= plantilla.size():
 		return false
+	# Mientras entrena no se puede vender (así el entrenamiento no se queda
+	# colgado de un jugador que ya no está).
+	if jugador_entrenando(indice):
+		return false
 	var jugador: Dictionary = plantilla[indice]
 	var fichado_en: float   = jugador.get("fecha_fichaje_timestamp", 0.0)
 	var ahora: float        = Time.get_unix_time_from_system()
@@ -2775,6 +2698,370 @@ func vender_jugador(indice: int) -> bool:
 	emit_signal("overall_actualizado", overall_total())
 	guardar()
 	return true
+
+
+# ─────────────────────────────────────────
+#  OBRAS Y ENTRENAMIENTOS CON TIEMPO
+# ─────────────────────────────────────────
+# Mejorar un edificio o entrenar a un jugador ya no es instantáneo: se COBRA al
+# empezar y el nivel llega al TERMINAR. Sin penalización mientras tanto (el
+# edificio o el jugador siguen con su nivel actual).
+#  - Obras: hasta OBRA_HUECOS a la vez, en TODOS los niveles.
+#    Espera = OBRA_BASE_SEGUNDOS × OBRA_CRECIMIENTO^nivel_destino (tope 8 h).
+#  - Entrenamientos de jugadores: hasta ENTRENAMIENTO_HUECOS a la vez, aparte.
+#  - Se aceleran con tokens (terminan del todo) o con vídeo (quitan minutos;
+#    comparte el tope diario y el enfriamiento de los vídeos de producción).
+# Números medidos con un simulador de la economía (nov 2026): curva intermedia +
+# 3 huecos + costes del tramo 2 a ×1.13 dejan el Estadio completo en ~47 días
+# (antes de las esperas: 48). Los entrenamientos NO se han medido contra el
+# balance: si hace falta, subir ENTRENAMIENTO_HUECOS o bajar el crecimiento.
+# Reloj: _ahora_patrocinio() (momento más tardío visto), igual que los
+# patrocinadores. Interruptores: OBRAS_ACTIVAS / ENTRENAMIENTOS_ACTIVOS.
+const OBRAS_ACTIVAS: bool = true
+const OBRA_HUECOS: int = 3
+const OBRA_BASE_SEGUNDOS: float = 7.0
+const OBRA_CRECIMIENTO: float = 1.16
+const OBRA_MAX_SEGUNDOS: float = 8.0 * 3600.0
+
+const ENTRENAMIENTOS_ACTIVOS: bool = true
+const ENTRENAMIENTO_HUECOS: int = 3
+const ENTRENAMIENTO_BASE_SEGUNDOS: float = 30.0
+const ENTRENAMIENTO_CRECIMIENTO: float = 1.85
+const ENTRENAMIENTO_MULT_RAREZA: Dictionary = {"Normal": 1.0, "Destacado": 1.5, "Estrella": 2.0}
+
+# Aceleración (compartida por obras y entrenamientos).
+const ACELERAR_GRATIS_SEGUNDOS: int = 60      # si quedan ≤ 60 s, terminar es gratis
+const ACELERAR_SEGUNDOS_POR_TOKEN: int = 1800 # 1 token por cada 30 min restantes
+const VIDEO_ACELERAR_SEGUNDOS: int = 900      # un vídeo quita 15 min
+
+# En curso. Cada obra: {"id", "fin", "dur"}; cada entrenamiento: {"uid", "fin",
+# "dur"} ("fin" = momento unix, "dur" = duración original, para la barra).
+var obras_en_curso: Array = []
+var entrenamientos_en_curso: Array = []
+# Identificador estable de jugador (la posición en la plantilla cambia al vender).
+var siguiente_uid_jugador: int = 1
+
+signal obras_actualizadas
+signal obra_terminada(id: String)
+signal entrenamientos_actualizados
+signal entrenamiento_terminado(uid: int)
+signal video_obra_visto
+
+# ── Datos de cada edificio (id = los de EstadioTab/_coste_edificio) ──
+func _nivel_edificio(id: String) -> int:
+	match id:
+		"gradas_norte": return gradas_norte_nivel
+		"gradas_sur":   return gradas_sur_nivel
+		"gradas_este":  return gradas_este_nivel
+		"gradas_oeste": return gradas_oeste_nivel
+		"tienda":       return tienda_nivel
+		"cafeteria":    return cafeteria_nivel
+		"sala_prensa":  return sala_prensa_nivel
+		"palco_vip":    return palco_vip_nivel
+		"academia":     return academia_nivel
+		"entrenador":   return entrenador_nivel
+	return 0
+
+func _tope_edificio(id: String) -> int:
+	match id:
+		"gradas_norte", "gradas_sur":   return NIVEL_MAXIMO_GRADAS_FONDO
+		"gradas_este", "gradas_oeste":  return NIVEL_MAXIMO_GRADAS_LATERAL
+	return NIVEL_MAXIMO_EDIFICIO
+
+func _edificio_desbloqueado(id: String) -> bool:
+	match id:
+		"palco_vip":   return palco_vip_desbloqueado
+		"academia":    return academia_desbloqueada
+		"entrenador":  return entrenador_desbloqueado
+	return true
+
+# Sube un nivel al edificio y dispara todo lo que ocurre al mejorarlo (producción,
+# señales, hitos de tokens, logros). NO cobra nada: eso lo hace quien llama.
+func _aplicar_nivel_edificio(id: String) -> void:
+	match id:
+		"gradas_norte":
+			gradas_norte_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Gradas Norte", gradas_norte_nivel)
+		"gradas_sur":
+			gradas_sur_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Gradas Sur", gradas_sur_nivel)
+		"gradas_este":
+			gradas_este_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Gradas Este", gradas_este_nivel)
+		"gradas_oeste":
+			gradas_oeste_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Gradas Oeste", gradas_oeste_nivel)
+		"tienda":
+			tienda_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Tienda", tienda_nivel)
+		"cafeteria":
+			cafeteria_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Cafetería", cafeteria_nivel)
+		"sala_prensa":
+			sala_prensa_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Sala de Prensa", sala_prensa_nivel)
+		"palco_vip":
+			palco_vip_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Palco VIP", palco_vip_nivel)
+			_comprobar_hito_tokens(palco_vip_nivel, PALCO_VIP_TOKENS_BASE, PALCO_VIP_TOKENS_MULT, "ESTADIO_NOMBRE_PALCO_VIP")
+		"academia":
+			academia_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Academia", academia_nivel)
+			_comprobar_hito_tokens(academia_nivel, ACADEMIA_TOKENS_BASE, ACADEMIA_TOKENS_MULT, "ESTADIO_NOMBRE_ACADEMIA")
+		"entrenador":
+			entrenador_nivel += 1
+			recalcular_produccion()
+			emit_signal("estadio_mejorado", "Entrenador", entrenador_nivel)
+			emit_signal("overall_actualizado", overall_total())
+		_:
+			return
+	_comprobar_logros_estadio()
+
+# ── Obras ──
+func obra_segundos_para_nivel(nivel_destino: int) -> float:
+	return minf(OBRA_BASE_SEGUNDOS * pow(OBRA_CRECIMIENTO, float(nivel_destino)), OBRA_MAX_SEGUNDOS)
+
+func obra_de(id: String) -> Dictionary:
+	for o in obras_en_curso:
+		if String(o.get("id", "")) == id:
+			return o
+	return {}
+
+func obra_en_curso(id: String) -> bool:
+	return not obra_de(id).is_empty()
+
+func obra_segundos_restantes(id: String) -> int:
+	var o: Dictionary = obra_de(id)
+	if o.is_empty():
+		return 0
+	return maxi(0, int(ceil(float(o["fin"]) - _ahora_patrocinio())))
+
+func obras_huecos_libres() -> int:
+	return maxi(0, OBRA_HUECOS - obras_en_curso.size())
+
+func puede_iniciar_obra(id: String) -> bool:
+	if not OBRAS_ACTIVAS:
+		return false
+	if _coste_edificio(id) < 0 or not _edificio_desbloqueado(id):
+		return false
+	if esta_nivel_maximo(_nivel_edificio(id), _tope_edificio(id)):
+		return false
+	if obra_en_curso(id):
+		return false
+	return obras_huecos_libres() > 0
+
+# Cobra las fichas y deja la obra en marcha. El nivel llega al terminar.
+func iniciar_obra(id: String) -> bool:
+	if not puede_iniciar_obra(id):
+		return false
+	if not gastar_fichas(_coste_edificio(id)):
+		return false
+	var espera: float = obra_segundos_para_nivel(_nivel_edificio(id) + 1)
+	obras_en_curso.append({"id": id, "fin": _ahora_patrocinio() + espera, "dur": espera})
+	emit_signal("obras_actualizadas")
+	guardar()
+	return true
+
+# Punto de entrada de "mejorar": obra con tiempo, o mejora instantánea de siempre
+# si las obras están apagadas.
+func _empezar_mejora(id: String) -> bool:
+	if OBRAS_ACTIVAS:
+		return iniciar_obra(id)
+	return _mejorar_edificio(id)
+
+func _completar_obra(id: String) -> void:
+	var o: Dictionary = obra_de(id)
+	if o.is_empty():
+		return
+	obras_en_curso.erase(o)
+	_aplicar_nivel_edificio(id)
+	emit_signal("obras_actualizadas")
+	emit_signal("obra_terminada", id)
+	guardar()
+
+# Tokens que cuesta terminar ya algo a lo que le quedan "segundos".
+func tokens_para_acelerar(segundos: int) -> int:
+	if segundos <= ACELERAR_GRATIS_SEGUNDOS:
+		return 0
+	return maxi(1, int(ceil(float(segundos) / float(ACELERAR_SEGUNDOS_POR_TOKEN))))
+
+func acelerar_obra_con_tokens(id: String) -> bool:
+	if not obra_en_curso(id):
+		return false
+	var coste: int = tokens_para_acelerar(obra_segundos_restantes(id))
+	if tokens < coste:
+		return false
+	if coste > 0:
+		tokens -= coste
+		emit_signal("tokens_actualizados", tokens)
+	_completar_obra(id)
+	return true
+
+# Un vídeo gasta uno de los vídeos del día (mismo tope y enfriamiento que los de
+# producción). No avanza el ciclo del vídeo "especial": ese es solo de producción.
+func _consumir_video_para_acelerar() -> bool:
+	if not puede_ver_video():
+		return false
+	ultimo_video_timestamp = Time.get_unix_time_from_system()
+	videos_vistos_hoy += 1
+	emit_signal("video_obra_visto")
+	return true
+
+func acelerar_obra_con_video(id: String) -> bool:
+	var o: Dictionary = obra_de(id)
+	if o.is_empty() or not _consumir_video_para_acelerar():
+		return false
+	o["fin"] = float(o["fin"]) - float(VIDEO_ACELERAR_SEGUNDOS)
+	if float(o["fin"]) <= _ahora_patrocinio():
+		_completar_obra(id)
+	else:
+		emit_signal("obras_actualizadas")
+		guardar()
+	return true
+
+# ── Entrenamientos de jugadores ──
+func _nuevo_uid_jugador() -> int:
+	var u: int = siguiente_uid_jugador
+	siguiente_uid_jugador += 1
+	return u
+
+# uid del jugador en esa posición (se le asigna uno si no lo tenía: p. ej. un
+# jugador de una partida guardada antes de existir los uid).
+func _uid_jugador(indice: int) -> int:
+	if indice < 0 or indice >= plantilla.size():
+		return -1
+	if not plantilla[indice].has("uid"):
+		plantilla[indice]["uid"] = _nuevo_uid_jugador()
+	return int(plantilla[indice]["uid"])
+
+func indice_jugador_por_uid(uid: int) -> int:
+	for i in range(plantilla.size()):
+		if int(plantilla[i].get("uid", -1)) == uid:
+			return i
+	return -1
+
+func entrenamiento_segundos(jugador: Dictionary, nivel_destino: int) -> float:
+	var mult: float = float(ENTRENAMIENTO_MULT_RAREZA.get(jugador.get("rareza", "Normal"), 1.0))
+	return ENTRENAMIENTO_BASE_SEGUNDOS * pow(ENTRENAMIENTO_CRECIMIENTO, float(nivel_destino - 1)) * mult
+
+func entrenamiento_de(uid: int) -> Dictionary:
+	for e in entrenamientos_en_curso:
+		if int(e.get("uid", -1)) == uid:
+			return e
+	return {}
+
+# ¿Este jugador (por posición) está entrenando ahora?
+func jugador_entrenando(indice: int) -> bool:
+	if indice < 0 or indice >= plantilla.size():
+		return false
+	return not entrenamiento_de(int(plantilla[indice].get("uid", -1))).is_empty()
+
+func entrenamiento_segundos_restantes(indice: int) -> int:
+	if indice < 0 or indice >= plantilla.size():
+		return 0
+	var e: Dictionary = entrenamiento_de(int(plantilla[indice].get("uid", -1)))
+	if e.is_empty():
+		return 0
+	return maxi(0, int(ceil(float(e["fin"]) - _ahora_patrocinio())))
+
+func entrenamientos_huecos_libres() -> int:
+	return maxi(0, ENTRENAMIENTO_HUECOS - entrenamientos_en_curso.size())
+
+func puede_iniciar_entrenamiento(indice: int) -> bool:
+	if not ENTRENAMIENTOS_ACTIVOS:
+		return false
+	if coste_entrenamiento_jugador(indice) < 0 or jugador_entrenando(indice):
+		return false
+	return entrenamientos_huecos_libres() > 0
+
+func iniciar_entrenamiento(indice: int) -> bool:
+	if not puede_iniciar_entrenamiento(indice):
+		return false
+	if not gastar_fichas(coste_entrenamiento_jugador(indice)):
+		return false
+	var jugador: Dictionary = plantilla[indice]
+	var espera: float = entrenamiento_segundos(jugador, int(jugador["nivel_entrenamiento"]) + 1)
+	entrenamientos_en_curso.append({"uid": _uid_jugador(indice), "fin": _ahora_patrocinio() + espera, "dur": espera})
+	emit_signal("entrenamientos_actualizados")
+	emit_signal("plantilla_actualizada")
+	guardar()
+	return true
+
+# Sube un nivel de entrenamiento (sin cobrar) y avisa al resto del juego.
+func _aplicar_entrenamiento(indice: int) -> void:
+	plantilla[indice]["nivel_entrenamiento"] += 1
+	emit_signal("plantilla_actualizada")
+	emit_signal("overall_actualizado", overall_total())
+	guardar()
+
+func _completar_entrenamiento(uid: int) -> void:
+	var e: Dictionary = entrenamiento_de(uid)
+	if e.is_empty():
+		return
+	entrenamientos_en_curso.erase(e)
+	var indice: int = indice_jugador_por_uid(uid)
+	if indice >= 0 and int(plantilla[indice]["nivel_entrenamiento"]) < NIVEL_MAXIMO_ENTRENAMIENTO_JUGADOR:
+		_aplicar_entrenamiento(indice)
+	emit_signal("entrenamientos_actualizados")
+	emit_signal("entrenamiento_terminado", uid)
+	guardar()
+
+func acelerar_entrenamiento_con_tokens(indice: int) -> bool:
+	if not jugador_entrenando(indice):
+		return false
+	var coste: int = tokens_para_acelerar(entrenamiento_segundos_restantes(indice))
+	if tokens < coste:
+		return false
+	if coste > 0:
+		tokens -= coste
+		emit_signal("tokens_actualizados", tokens)
+	_completar_entrenamiento(int(plantilla[indice]["uid"]))
+	return true
+
+func acelerar_entrenamiento_con_video(indice: int) -> bool:
+	if not jugador_entrenando(indice):
+		return false
+	var e: Dictionary = entrenamiento_de(int(plantilla[indice]["uid"]))
+	if not _consumir_video_para_acelerar():
+		return false
+	e["fin"] = float(e["fin"]) - float(VIDEO_ACELERAR_SEGUNDOS)
+	if float(e["fin"]) <= _ahora_patrocinio():
+		_completar_entrenamiento(int(e["uid"]))
+	else:
+		emit_signal("entrenamientos_actualizados")
+		guardar()
+	return true
+
+# ── Reloj: termina lo que ya toca. Se llama cada segundo, al arrancar y al
+# volver de segundo plano. Si el móvil estuvo cerrado, el nivel llega al abrir
+# (la producción offline se calcula con los niveles de cuando se cerró). ──
+func _procesar_tiempos() -> void:
+	if obras_en_curso.is_empty() and entrenamientos_en_curso.is_empty():
+		return
+	var ahora: float = _ahora_patrocinio()
+	for o in obras_en_curso.duplicate():
+		if float(o["fin"]) <= ahora:
+			_completar_obra(String(o["id"]))
+	for e in entrenamientos_en_curso.duplicate():
+		if float(e["fin"]) <= ahora:
+			_completar_entrenamiento(int(e["uid"]))
+
+# Prestigio: todo vuelve a nivel 1 y la plantilla se vacía, así que lo que
+# estuviera en marcha se cancela (sin reembolso).
+func _cancelar_tiempos_por_prestigio() -> void:
+	obras_en_curso.clear()
+	entrenamientos_en_curso.clear()
+	emit_signal("obras_actualizadas")
+	emit_signal("entrenamientos_actualizados")
 
 
 # ─────────────────────────────────────────
@@ -3329,6 +3616,10 @@ func guardar() -> void:
 		"patrocinio_activo_id":       patrocinio_activo_id,
 		"patrocinio_activo_inicio":   patrocinio_activo_inicio,
 		"patrocinio_tiempo_max_visto": patrocinio_tiempo_max_visto,
+		# Obras y entrenamientos con tiempo
+		"obras_en_curso":             obras_en_curso,
+		"entrenamientos_en_curso":    entrenamientos_en_curso,
+		"siguiente_uid_jugador":      siguiente_uid_jugador,
 		"pack_inicio_comprado":       pack_inicio_comprado,
 		"oferta_id":                  oferta_id,
 		"oferta_fin_timestamp":       oferta_fin_timestamp,
@@ -3506,6 +3797,9 @@ func cargar() -> void:
 	patrocinio_activo_id            = datos.get("patrocinio_activo_id", "")
 	patrocinio_activo_inicio        = datos.get("patrocinio_activo_inicio", 0.0)
 	patrocinio_tiempo_max_visto     = datos.get("patrocinio_tiempo_max_visto", 0.0)
+	obras_en_curso                  = datos.get("obras_en_curso", [])
+	entrenamientos_en_curso         = datos.get("entrenamientos_en_curso", [])
+	siguiente_uid_jugador           = int(datos.get("siguiente_uid_jugador", 1))
 	pack_inicio_comprado        = datos.get("pack_inicio_comprado", false)
 	oferta_id                   = datos.get("oferta_id", "")
 	oferta_fin_timestamp        = float(datos.get("oferta_fin_timestamp", 0.0))
@@ -3554,3 +3848,7 @@ func cargar() -> void:
 		# El boost gasta el tiempo real que el juego estuvo cerrado (haya o no
 		# ganancias offline que mostrar).
 		boost_segundos_restantes = maxi(0, boost_segundos_restantes - segundos_reales)
+
+	# Obras y entrenamientos que terminaron mientras el juego estaba cerrado: llegan
+	# ahora, DESPUÉS del cálculo offline (que va con los niveles de cuando se cerró).
+	_procesar_tiempos()
