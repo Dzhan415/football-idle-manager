@@ -3,6 +3,9 @@ extends PanelContainer
 
 @onready var jornada_label: Label                   = $VBoxContainer/JornadaLabel
 @onready var puntos_label: Label                    = $VBoxContainer/PuntosLabel
+# Atajo cuando toca Copa: Partidos.gd cambia a esa página.
+signal pedir_vista(clave: String)
+
 @onready var jugar_button: Button                   = $VBoxContainer/JugarButton
 @onready var resultado_label: Label                 = $VBoxContainer/ResultadoLabel
 @onready var vbox_container: VBoxContainer          = $VBoxContainer
@@ -146,6 +149,10 @@ func _on_jugar_pressed() -> void:
 	if GameManager.jornada_actual >= GameManager.rivales.size():
 		GameManager.nueva_temporada()
 		return
+	# Toca Copa: el botón es un atajo a la página de Copa.
+	if GameManager.turno_actual() == "copa":
+		pedir_vista.emit("copa")
+		return
 	var resultado = GameManager.simular_partido()
 	if resultado.has("error"):
 		# "temporada_terminada" y "no_toca_liga" no deberían poder llegar
@@ -192,14 +199,19 @@ func _actualizar_ui() -> void:
 	var toca_copa: bool = GameManager.turno_actual() == "copa"
 	var temporada_terminada: bool = GameManager.jornada_actual >= jornadas_totales
 	# Con la temporada terminada el botón sirve para empezar la siguiente.
-	jugar_button.text     = tr("LIGA_POPUP_NUEVA_TEMPORADA") if temporada_terminada else tr("LIGA_BOTON_JUGAR")
-	jugar_button.disabled = toca_copa and not temporada_terminada
+	# Si toca Copa, el botón deja de ser un botón muerto: lleva a la Copa.
+	if temporada_terminada:
+		jugar_button.text = tr("LIGA_POPUP_NUEVA_TEMPORADA")
+	elif toca_copa:
+		jugar_button.text = tr("COMUN_IR_A_COPA")
+	else:
+		jugar_button.text = tr("LIGA_BOTON_JUGAR")
+	jugar_button.disabled = false
 
-	# El ResultadoLabel se decide siempre desde el estado actual: aviso de
-	# Copa si toca Copa; si no, el último partido de Liga; si no, vacío.
-	if toca_copa:
-		resultado_label.text = tr("LIGA_TOCA_COPA")
-	elif not _ultimo_partido.is_empty():
+	# El ResultadoLabel se decide siempre desde el estado actual: el último
+	# partido de Liga; si no hay, vacío. (El aviso de a quién le toca ya lo dan
+	# el calendario, el punto del selector y el botón.)
+	if not _ultimo_partido.is_empty():
 		resultado_label.text = _texto_ultimo_partido()
 	else:
 		resultado_label.text = ""

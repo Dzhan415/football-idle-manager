@@ -14,6 +14,10 @@ extends VBoxContainer
 #    mezcla partidos de Liga y de Copa). Con la temporada terminada el turno
 #    es de Liga, porque ahí está el botón de "Nueva temporada".
 #  - Cada vez que se abre la pestaña, empieza en la página a la que le toca.
+#  - Entre el selector y las páginas hay un CALENDARIO (CalendarioPartidos) con
+#    todos los turnos de la temporada y el próximo partido.
+#  - Liga y Copa pueden pedir cambiar de página ("Ir a Copa ▸" / "Ir a Liga ▸")
+#    con su señal pedir_vista: es el atajo cuando no es su turno.
 #  - El mensaje de ayuda (tutorial) depende de la página visible: Main.gd lo
 #    pide con clave_vista(), y vista_cambiada avisa cuando el JUGADOR cambia
 #    de página con el selector.
@@ -29,6 +33,7 @@ var _vista: String = VISTA_LIGA
 var _liga: Control
 var _copa: Control
 var _selector: Control
+var _calendario: CalendarioPartidos
 var _boton_liga: Button
 var _boton_copa: Button
 var _punto_liga: Control
@@ -40,6 +45,13 @@ func _ready() -> void:
 	_liga = get_node("Liga") as Control
 	_copa = get_node("Copa") as Control
 	_crear_selector()
+	_calendario = CalendarioPartidos.new()
+	add_child(_calendario)
+	move_child(_calendario, 1)   # justo debajo del selector
+
+	# Atajo: la página a la que no le toca pide ir a la que sí.
+	_liga.pedir_vista.connect(_elegir)
+	_copa.pedir_vista.connect(_elegir)
 
 	GameManager.partido_jugado.connect(func(_r): _refrescar())
 	GameManager.copa_partido_jugado.connect(func(_r): _refrescar())
@@ -137,6 +149,31 @@ func _refrescar() -> void:
 	var toca: String = _vista_que_toca()
 	_punto_liga.visible = (toca == VISTA_LIGA)
 	_punto_copa.visible = (toca == VISTA_COPA)
+	_calendario.mostrar(GameManager.calendario_temporada, GameManager.indice_calendario, _texto_proximo())
+
+
+# Línea "Próximo: ..." bajo las casillas del calendario.
+func _texto_proximo() -> String:
+	match GameManager.turno_actual():
+		"liga":
+			var rival: Dictionary = {}
+			if GameManager.jornada_actual < GameManager.rivales.size():
+				rival = GameManager.rivales[GameManager.jornada_actual]
+			return tr("PARTIDOS_PROXIMO_LIGA").format({
+				"n": GameManager.jornada_actual + 1, "total": GameManager.rivales.size(),
+				"rival": rival.get("nombre", "?"), "ovr": rival.get("overall", "?"),
+			})
+		"copa":
+			var ronda: String = tr("COMUN_PESTANA_COPA")
+			if GameManager.copa_rondas_totales > 0:
+				ronda = GameManager.nombre_ronda_copa(GameManager.copa_ronda_actual, GameManager.copa_rondas_totales)
+			if GameManager.copa_rival_actual.is_empty():
+				return tr("PARTIDOS_PROXIMO_COPA_SIN_RIVAL").format({"ronda": ronda})
+			return tr("PARTIDOS_PROXIMO_COPA").format({
+				"ronda": ronda, "rival": GameManager.copa_rival_actual.get("nombre", "?"),
+				"ovr": GameManager.copa_rival_actual.get("overall", "?"),
+			})
+	return tr("PARTIDOS_TEMPORADA_COMPLETA")
 
 
 # Al abrir la pestaña (cuando pasa a verse), se coloca en la página que toca.

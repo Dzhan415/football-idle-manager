@@ -4,6 +4,9 @@ extends PanelContainer
 # mismo patrón ($VBoxContainer/... construido en la escena, estilo y
 # refrescos añadidos por código), pero para el bracket de eliminación
 # directa en vez de la tabla de puntos.
+# Atajo cuando toca Liga: Partidos.gd cambia a esa página.
+signal pedir_vista(clave: String)
+
 @onready var _vbox: VBoxContainer = $VBoxContainer
 @onready var ronda_label: Label     = $VBoxContainer/RondaLabel
 @onready var rival_label: Label     = $VBoxContainer/RivalLabel
@@ -101,6 +104,9 @@ func _on_copa_desbloqueada() -> void:
 	_actualizar_ui()
 
 func _on_jugar_pressed() -> void:
+	if GameManager.turno_actual() != "copa" or GameManager.copa_decidida:
+		pedir_vista.emit("liga")
+		return
 	var resultado: Dictionary = GameManager.jugar_partido_copa()
 	if resultado.has("error"):
 		_actualizar_ui()
@@ -145,7 +151,12 @@ func _actualizar_ui() -> void:
 		return
 
 	var toca_copa: bool = GameManager.turno_actual() == "copa"
-	jugar_button.disabled = not toca_copa or GameManager.copa_decidida
+	# Si no es su turno (o la Copa ya está decidida), el botón lleva a la Liga.
+	if toca_copa and not GameManager.copa_decidida:
+		jugar_button.text = tr("COPA_BOTON_JUGAR")
+	else:
+		jugar_button.text = tr("COMUN_IR_A_LIGA")
+	jugar_button.disabled = false
 
 	ronda_label.text = tr("COPA_TITULO")
 
