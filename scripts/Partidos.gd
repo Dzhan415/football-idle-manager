@@ -149,7 +149,7 @@ func _refrescar() -> void:
 	var toca: String = _vista_que_toca()
 	_punto_liga.visible = (toca == VISTA_LIGA)
 	_punto_copa.visible = (toca == VISTA_COPA)
-	_calendario.mostrar(GameManager.calendario_temporada, GameManager.indice_calendario, _texto_proximo())
+	_calendario.mostrar(GameManager.calendario_temporada, GameManager.indice_calendario, GameManager.resultados_calendario, _texto_proximo())
 
 
 # Línea "Próximo: ..." bajo las casillas del calendario.

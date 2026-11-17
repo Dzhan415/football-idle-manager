@@ -5,19 +5,24 @@ extends PanelContainer
 #  CalendarioPartidos — tira con todos los partidos de la temporada.
 # ─────────────────────────────────────────────────────────────────────────────
 # Una casilla por turno del calendario (calendario_temporada de GameManager):
-#   L = partido de Liga (verde)    C = partido de Copa (dorado)
-#   · jugado: casilla rellena con una marca ✓
-#   · el que toca: casilla con aro blanco
-#   · pendiente: solo el contorno
+#   FORMA = tipo de partido:  círculo = Liga (L)    cuadrado redondeado = Copa (C)
+#   COLOR = resultado (resultados_calendario de GameManager), con una marca para
+#           que se lea también sin distinguir colores:
+#           verde ✓ = ganado    amarillo – = empatado    rojo ✗ = perdido
+#   · el que toca: aro blanco con la letra L/C
+#   · pendiente: solo el contorno gris con la letra L/C
 # Debajo, una línea con el próximo partido ("Próximo: Liga · jornada 3/5 · vs X").
 #
 # Es solo una VISTA: no conoce GameManager. Partidos.gd le pasa los datos con
 # mostrar(). Va dentro de Partidos, encima de las páginas de Liga y Copa, y se
 # ve en las dos.
 
-const COLOR_LIGA: Color = Color("#2E9A4E")
-const COLOR_COPA: Color = Color("#F4C430")
+const COLOR_GANADO: Color = Color("#2E9A4E")
+const COLOR_EMPATADO: Color = Color("#F4C430")
+const COLOR_PERDIDO: Color = Color("#E5484D")
 const COLOR_MARCA: Color = Color("#0B2A14")
+const COLOR_PENDIENTE: Color = Color(1, 1, 1, 0.6)
+const COLOR_CENTRO_ACTUAL: Color = Color("#123D22")
 
 var _chips: Chips
 var _texto: Label
@@ -42,11 +47,11 @@ func _ready() -> void:
 	vbox.add_child(_texto)
 
 
-# turnos: lista de "L" / "C"; indice: cuántos turnos llevas jugados; texto: el
-# aviso del próximo partido.
-func mostrar(turnos: Array, indice: int, texto: String) -> void:
+# turnos: lista de "L" / "C"; indice: cuántos turnos llevas jugados; resultados:
+# "G" / "E" / "P" de cada turno jugado; texto: el aviso del próximo partido.
+func mostrar(turnos: Array, indice: int, resultados: Array, texto: String) -> void:
 	visible = not turnos.is_empty()
-	_chips.poner(turnos, indice)
+	_chips.poner(turnos, indice, resultados)
 	_texto.text = texto
 
 
@@ -56,15 +61,21 @@ class Chips extends Control:
 	const DIAMETRO: float = 20.0
 	const HUECO: float = 5.0
 
+	const MEDIO_CUADRADO: float = 9.0
+
 	var _turnos: Array = []
 	var _indice: int = 0
+	var _resultados: Array = []
+	var _caja := StyleBoxFlat.new()
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_caja.set_corner_radius_all(5)
 
-	func poner(turnos: Array, indice: int) -> void:
+	func poner(turnos: Array, indice: int, resultados: Array) -> void:
 		_turnos = turnos
 		_indice = indice
+		_resultados = resultados
 		_ajustar_alto()
 		queue_redraw()
 
@@ -98,23 +109,63 @@ class Chips extends Control:
 			var col: int = i % por_fila
 			var c := Vector2(x0 + float(col) * (DIAMETRO + HUECO) + DIAMETRO * 0.5, 3.0 + float(fila) * (DIAMETRO + HUECO) + DIAMETRO * 0.5)
 			var es_copa: bool = String(_turnos[i]) == "C"
-			var color: Color = COLOR_COPA if es_copa else COLOR_LIGA
 			var letra: String = "C" if es_copa else "L"
-			var r: float = DIAMETRO * 0.5
 			if i < _indice:
-				# Jugado: relleno y marca ✓
-				draw_circle(c, r, color)
-				draw_polyline(PackedVector2Array([c + Vector2(-4.5, 0.5), c + Vector2(-1.5, 3.5), c + Vector2(4.5, -3.5)]), COLOR_MARCA, 2.2)
+				# Jugado: relleno del color del resultado y su marca.
+				var res: String = String(_resultados[i]) if i < _resultados.size() else "G"
+				_relleno(c, es_copa, 0.0, _color_resultado(res))
+				_marca(c, res)
 			elif i == _indice:
-				# El que toca: aro blanco con halo, relleno y letra.
-				draw_circle(c, r + 3.5, Color(1, 1, 1, 0.22))
-				draw_circle(c, r + 1.0, Color.WHITE)
-				draw_circle(c, r - 1.5, color)
-				_letra(fuente, c, letra, COLOR_MARCA)
+				# El que toca: aro blanco con halo y la letra.
+				_relleno(c, es_copa, 3.5, Color(1, 1, 1, 0.22))
+				_relleno(c, es_copa, 1.0, Color.WHITE)
+				_relleno(c, es_copa, -1.5, COLOR_CENTRO_ACTUAL)
+				_letra(fuente, c, letra, Color.WHITE)
 			else:
-				# Pendiente: contorno.
-				draw_arc(c, r - 1.0, 0.0, TAU, 20, Color(color.r, color.g, color.b, 0.9), 1.6)
-				_letra(fuente, c, letra, Color(color.r, color.g, color.b, 0.95))
+				# Pendiente: contorno gris con la letra.
+				_contorno(c, es_copa, COLOR_PENDIENTE, 1.6)
+				_letra(fuente, c, letra, COLOR_PENDIENTE)
+
+	func _color_resultado(res: String) -> Color:
+		match res:
+			"E":
+				return COLOR_EMPATADO
+			"P":
+				return COLOR_PERDIDO
+		return COLOR_GANADO
+
+	# Forma rellena: círculo (Liga) o cuadrado redondeado (Copa).
+	func _relleno(c: Vector2, es_copa: bool, extra: float, color: Color) -> void:
+		if es_copa:
+			var m: float = MEDIO_CUADRADO + extra
+			_caja.draw_center = true
+			_caja.set_border_width_all(0)
+			_caja.bg_color = color
+			draw_style_box(_caja, Rect2(c - Vector2(m, m), Vector2(m, m) * 2.0))
+		else:
+			draw_circle(c, DIAMETRO * 0.5 + extra, color)
+
+	# Solo el contorno de la forma.
+	func _contorno(c: Vector2, es_copa: bool, color: Color, ancho: float) -> void:
+		if es_copa:
+			var m: float = MEDIO_CUADRADO
+			_caja.draw_center = false
+			_caja.set_border_width_all(int(ceil(ancho)))
+			_caja.border_color = color
+			draw_style_box(_caja, Rect2(c - Vector2(m, m), Vector2(m, m) * 2.0))
+		else:
+			draw_arc(c, DIAMETRO * 0.5 - 1.0, 0.0, TAU, 20, color, ancho)
+
+	# ✓ ganado, – empatado, ✗ perdido.
+	func _marca(c: Vector2, res: String) -> void:
+		match res:
+			"E":
+				draw_line(c + Vector2(-4.5, 0.0), c + Vector2(4.5, 0.0), COLOR_MARCA, 2.2)
+			"P":
+				draw_line(c + Vector2(-3.8, -3.8), c + Vector2(3.8, 3.8), COLOR_MARCA, 2.2)
+				draw_line(c + Vector2(-3.8, 3.8), c + Vector2(3.8, -3.8), COLOR_MARCA, 2.2)
+			_:
+				draw_polyline(PackedVector2Array([c + Vector2(-4.5, 0.5), c + Vector2(-1.5, 3.5), c + Vector2(4.5, -3.5)]), COLOR_MARCA, 2.2)
 
 	func _letra(fuente: Font, c: Vector2, letra: String, color: Color) -> void:
 		var tam: int = 12
