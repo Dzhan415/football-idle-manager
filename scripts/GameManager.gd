@@ -559,6 +559,9 @@ var copa_goles_contra_totales: int    = 0
 # Final de Copa (si se llega a jugar) cae siempre en el penúltimo.
 var calendario_temporada: Array = []
 var indice_calendario: int      = 0
+# Cómo salió cada turno ya jugado: "G" (ganado), "E" (empatado) o "P" (perdido).
+# Solo crece al jugar, así que resultados_calendario[i] es el turno i (i < indice_calendario).
+var resultados_calendario: Array = []
 
 # ── LIGA A UNA O DOS VUELTAS ──
 # VUELTAS_LIGA = 2: ida y vuelta (juegas dos veces contra cada rival, así que una
@@ -612,6 +615,7 @@ func _generar_calendario_temporada() -> void:
 			calendario_temporada[clamp(pos, 0, huecos - 1)] = "C"
 
 	indice_calendario  = 0
+	resultados_calendario = []
 	copa_ronda_actual   = 0
 	copa_decidida       = false
 	copa_rival_actual   = {}
@@ -625,7 +629,8 @@ func turno_actual() -> String:
 		return "ninguno"
 	return "liga" if calendario_temporada[indice_calendario] == "L" else "copa"
 
-func _avanzar_calendario() -> void:
+func _avanzar_calendario(resultado: String) -> void:
+	resultados_calendario.append(resultado)
 	indice_calendario += 1
 
 # Una vez decidida (ganada o perdida), los turnos de Copa que quedasen
@@ -633,7 +638,8 @@ func _avanzar_calendario() -> void:
 # hasta nueva_temporada().
 func _cerrar_copa_temporada() -> void:
 	copa_decidida = true
-	for i in range(indice_calendario, calendario_temporada.size()):
+	# Empieza en el turno SIGUIENTE: el de Copa que se está cerrando se queda como "C".
+	for i in range(indice_calendario + 1, calendario_temporada.size()):
 		calendario_temporada[i] = "L"
 	# Los turnos de Copa que sobran NO se quedan como partidos de Liga de más:
 	# se recorta el calendario a los partidos de Liga que de verdad quedan (más el
@@ -752,7 +758,7 @@ func jugar_partido_copa() -> Dictionary:
 		copa_racha_finales_actual     = 0
 		_cerrar_copa_temporada()
 
-	_avanzar_calendario()
+	_avanzar_calendario("G" if gano else "P")
 	emit_signal("copa_partido_jugado", resultado)
 	guardar()
 	return resultado
@@ -2768,9 +2774,13 @@ const OBRA_MAX_SEGUNDOS: float = 8.0 * 3600.0
 
 const ENTRENAMIENTOS_ACTIVOS: bool = true
 const ENTRENAMIENTO_HUECOS: int = 3
-const ENTRENAMIENTO_BASE_SEGUNDOS: float = 30.0
-const ENTRENAMIENTO_CRECIMIENTO: float = 1.85
-const ENTRENAMIENTO_MULT_RAREZA: Dictionary = {"Normal": 1.0, "Destacado": 1.5, "Estrella": 2.0}
+# Cada rareza tiene su propio tramo: segundos del nivel 1 y factor de crecimiento
+# por nivel. Duración del nivel n = base × crecimiento^(n−1).
+const ENTRENAMIENTO_TRAMOS: Dictionary = {
+	"Normal":    {"base": 30.0, "crecimiento": 1.55},
+	"Destacado": {"base": 35.0, "crecimiento": 1.65},
+	"Estrella":  {"base": 40.0, "crecimiento": 1.75},
+}
 
 # Aceleración (las mismas reglas para obras y entrenamientos).
 const ACELERAR_GRATIS_SEGUNDOS: int = 60      # si quedan ≤ 60 s, terminar es gratis
@@ -3041,9 +3051,9 @@ func indice_jugador_por_uid(uid: int) -> int:
 	return -1
 
 func entrenamiento_segundos(jugador: Dictionary, nivel_destino: int) -> float:
-	var mult: float = float(ENTRENAMIENTO_MULT_RAREZA.get(jugador.get("rareza", "Normal"), 1.0))
+	var tramo: Dictionary = ENTRENAMIENTO_TRAMOS.get(jugador.get("rareza", "Normal"), ENTRENAMIENTO_TRAMOS["Normal"])
 	# Segundos enteros, igual que las obras.
-	return maxf(1.0, roundf(ENTRENAMIENTO_BASE_SEGUNDOS * pow(ENTRENAMIENTO_CRECIMIENTO, float(nivel_destino - 1)) * mult))
+	return maxf(1.0, roundf(float(tramo["base"]) * pow(float(tramo["crecimiento"]), float(nivel_destino - 1))))
 
 func entrenamiento_de(uid: int) -> Dictionary:
 	for e in entrenamientos_en_curso:
@@ -3530,7 +3540,7 @@ func simular_partido() -> Dictionary:
 		"recompensa":      recompensa,
 		"jornada":         jornada_actual
 	}
-	_avanzar_calendario()
+	_avanzar_calendario("G" if resultado_texto == "victoria" else ("E" if resultado_texto == "empate" else "P"))
 	emit_signal("partido_jugado", resultado)
 	return resultado
 
@@ -3694,6 +3704,7 @@ func guardar() -> void:
 		"copa_trofeos_totales": copa_trofeos_totales,
 		"calendario_temporada": calendario_temporada,
 		"indice_calendario":    indice_calendario,
+		"resultados_calendario": resultados_calendario,
 		# Bloque post-v0.7.1 (parte 2) — estadísticas detalladas Liga/Copa
 		"partidos_ganados_totales":   partidos_ganados_totales,
 		"partidos_empatados_totales": partidos_empatados_totales,
@@ -3874,7 +3885,8 @@ func cargar() -> void:
 	copa_rival_actual    = datos.get("copa_rival_actual", {})
 	copa_trofeos_totales = datos.get("copa_trofeos_totales", 0)
 	calendario_temporada = datos.get("calendario_temporada", [])
-	indice_calendario    = datos.get("indice_calendario", 0)
+	indice_calendario    = int(datos.get("indice_calendario", 0))
+	resultados_calendario = datos.get("resultados_calendario", [])
 
 	# Bloque post-v0.7.1 (parte 2) — estadísticas detalladas Liga/Copa
 	# (no existen en saves antiguos, empiezan de 0 según lo acordado)
