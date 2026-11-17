@@ -144,6 +144,8 @@ func _numeros_manual() -> Dictionary:
 		"max_videos": GameManager.VIDEOS_MAXIMOS_DIA,
 		# Obras y entrenamientos con tiempo.
 		"obras_huecos": GameManager.OBRA_HUECOS,
+		"max_videos_obras": GameManager.VIDEOS_OBRA_MAXIMOS_DIA,
+		"max_videos_entrenos": GameManager.VIDEOS_ENTRENAMIENTO_MAXIMOS_DIA,
 		"entrenos_huecos": GameManager.ENTRENAMIENTO_HUECOS,
 		"token_min": roundi(GameManager.ACELERAR_SEGUNDOS_POR_TOKEN / 60.0),
 		"gratis_seg": GameManager.ACELERAR_GRATIS_SEGUNDOS,

@@ -101,15 +101,23 @@ static func formatear_hms(segundos: int) -> String:
 	return "%02dh %02dm %02ds" % [segundos / 3600, (segundos % 3600) / 60, segundos % 60]
 
 
-# Cuánto DURA una espera (obras y entrenamientos): "9 s", "12 min", "3h 05m".
+# Cuánto DURA una espera (obras y entrenamientos), EXACTA: "9 s", "1 min 15 s",
+# "2 min", "3 h 14 min 55 s". Muestra solo las unidades que no son cero, sin
+# redondear hacia arriba (lo que se lee es lo que dura de verdad).
 @warning_ignore("integer_division")
 static func formatear_espera(segundos: float) -> String:
-	var s: int = int(ceil(segundos))
-	if s < 60:
-		return "%d s" % s
-	if s < 3600:
-		return "%d min" % maxi(1, int(ceil(s / 60.0)))
-	return "%dh %02dm" % [s / 3600, (s % 3600) / 60]
+	var s: int = int(round(segundos))
+	var h: int = s / 3600
+	var m: int = (s % 3600) / 60
+	var x: int = s % 60
+	var partes: Array[String] = []
+	if h > 0:
+		partes.append("%d h" % h)
+	if m > 0:
+		partes.append("%d min" % m)
+	if x > 0 or partes.is_empty():
+		partes.append("%d s" % x)
+	return " ".join(partes)
 
 
 # Cuenta atrás de lo que QUEDA: "00:42", "12:05" o "1h 22m 05s".

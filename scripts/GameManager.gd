@@ -2752,7 +2752,8 @@ func vender_jugador(indice: int) -> bool:
 #    Espera = OBRA_BASE_SEGUNDOS × OBRA_CRECIMIENTO^nivel_destino (tope 8 h).
 #  - Entrenamientos de jugadores: hasta ENTRENAMIENTO_HUECOS a la vez, aparte.
 #  - Se aceleran con tokens (terminan del todo) o con vídeo (quitan minutos;
-#    comparte el tope diario y el enfriamiento de los vídeos de producción).
+#    cada tipo tiene SU PROPIO contador, tope diario y enfriamiento, aparte de los
+#    vídeos de producción del Club).
 # Números medidos con un simulador de la economía (nov 2026): curva intermedia +
 # 3 huecos + costes del tramo 2 a ×1.13 dejan el Estadio completo en ~47 días
 # (antes de las esperas: 48). Los entrenamientos NO se han medido contra el
@@ -2771,10 +2772,26 @@ const ENTRENAMIENTO_BASE_SEGUNDOS: float = 30.0
 const ENTRENAMIENTO_CRECIMIENTO: float = 1.85
 const ENTRENAMIENTO_MULT_RAREZA: Dictionary = {"Normal": 1.0, "Destacado": 1.5, "Estrella": 2.0}
 
-# Aceleración (compartida por obras y entrenamientos).
+# Aceleración (las mismas reglas para obras y entrenamientos).
 const ACELERAR_GRATIS_SEGUNDOS: int = 60      # si quedan ≤ 60 s, terminar es gratis
 const ACELERAR_SEGUNDOS_POR_TOKEN: int = 1800 # 1 token por cada 30 min restantes
 const VIDEO_ACELERAR_SEGUNDOS: int = 900      # un vídeo quita 15 min
+
+# Vídeos de aceleración: obras y entrenamientos tienen cada uno SU contador, su
+# tope diario y su enfriamiento, independientes entre sí y de los vídeos de
+# producción del Club (videos_vistos_hoy, VIDEOS_MAXIMOS_DIA...). Así no se pisan
+# ni afectan a la jugabilidad. Valores de trabajo: revisar con las pruebas cerradas
+# (OJO: entre los tres tipos pueden sumar hasta 45 anuncios/día).
+const VIDEO_OBRAS: String = "obras"
+const VIDEO_ENTRENAMIENTOS: String = "entrenamientos"
+const VIDEOS_OBRA_MAXIMOS_DIA: int = 15
+const VIDEO_OBRA_COOLDOWN_SEGUNDOS: int = 2 * 60
+const VIDEOS_ENTRENAMIENTO_MAXIMOS_DIA: int = 15
+const VIDEO_ENTRENAMIENTO_COOLDOWN_SEGUNDOS: int = 2 * 60
+var videos_obra_vistos_hoy: int = 0
+var ultimo_video_obra_timestamp: float = 0.0
+var videos_entrenamiento_vistos_hoy: int = 0
+var ultimo_video_entrenamiento_timestamp: float = 0.0
 
 # En curso. Cada obra: {"id", "fin", "dur"}; cada entrenamiento: {"uid", "fin",
 # "dur"} ("fin" = momento unix, "dur" = duración original, para la barra).
@@ -2869,8 +2886,10 @@ func _aplicar_nivel_edificio(id: String) -> void:
 	_comprobar_logros_estadio()
 
 # ── Obras ──
+# Duración en segundos ENTEROS (redondeada al más cercano): así lo que se muestra
+# ("⏱ Obra: 1 min 16 s") es exactamente lo que dura y lo que cuenta la cuenta atrás.
 func obra_segundos_para_nivel(nivel_destino: int) -> float:
-	return minf(OBRA_BASE_SEGUNDOS * pow(OBRA_CRECIMIENTO, float(nivel_destino)), OBRA_MAX_SEGUNDOS)
+	return maxf(1.0, roundf(minf(OBRA_BASE_SEGUNDOS * pow(OBRA_CRECIMIENTO, float(nivel_destino)), OBRA_MAX_SEGUNDOS)))
 
 func obra_de(id: String) -> Dictionary:
 	for o in obras_en_curso:
@@ -2948,19 +2967,49 @@ func acelerar_obra_con_tokens(id: String) -> bool:
 	_completar_obra(id)
 	return true
 
-# Un vídeo gasta uno de los vídeos del día (mismo tope y enfriamiento que los de
-# producción). No avanza el ciclo del vídeo "especial": ese es solo de producción.
-func _consumir_video_para_acelerar() -> bool:
-	if not puede_ver_video():
+# ── Vídeos de aceleración: tipo = VIDEO_OBRAS o VIDEO_ENTRENAMIENTOS ──
+func videos_acelerar_maximo(tipo: String) -> int:
+	return VIDEOS_OBRA_MAXIMOS_DIA if tipo == VIDEO_OBRAS else VIDEOS_ENTRENAMIENTO_MAXIMOS_DIA
+
+func _cooldown_video_acelerar(tipo: String) -> int:
+	return VIDEO_OBRA_COOLDOWN_SEGUNDOS if tipo == VIDEO_OBRAS else VIDEO_ENTRENAMIENTO_COOLDOWN_SEGUNDOS
+
+func _ultimo_video_acelerar(tipo: String) -> float:
+	return ultimo_video_obra_timestamp if tipo == VIDEO_OBRAS else ultimo_video_entrenamiento_timestamp
+
+func videos_acelerar_vistos_hoy(tipo: String) -> int:
+	_verificar_reset_diario_videos()
+	return videos_obra_vistos_hoy if tipo == VIDEO_OBRAS else videos_entrenamiento_vistos_hoy
+
+# ¿Se puede ver ahora un vídeo de este tipo? (tope diario Y enfriamiento propios)
+func puede_ver_video_acelerar(tipo: String) -> bool:
+	if videos_acelerar_vistos_hoy(tipo) >= videos_acelerar_maximo(tipo):
 		return false
-	ultimo_video_timestamp = Time.get_unix_time_from_system()
-	videos_vistos_hoy += 1
+	var ahora: float = Time.get_unix_time_from_system()
+	return ahora - _ultimo_video_acelerar(tipo) >= float(_cooldown_video_acelerar(tipo))
+
+func segundos_para_siguiente_video_acelerar(tipo: String) -> int:
+	var ahora: float = Time.get_unix_time_from_system()
+	return maxi(0, int(float(_cooldown_video_acelerar(tipo)) - (ahora - _ultimo_video_acelerar(tipo))))
+
+# Un vídeo gasta uno de los vídeos del día DE SU TIPO. No toca los contadores de
+# producción ni el ciclo del vídeo "especial": ese es solo de producción.
+func _consumir_video_para_acelerar(tipo: String) -> bool:
+	if not puede_ver_video_acelerar(tipo):
+		return false
+	var ahora: float = Time.get_unix_time_from_system()
+	if tipo == VIDEO_OBRAS:
+		ultimo_video_obra_timestamp = ahora
+		videos_obra_vistos_hoy += 1
+	else:
+		ultimo_video_entrenamiento_timestamp = ahora
+		videos_entrenamiento_vistos_hoy += 1
 	emit_signal("video_obra_visto")
 	return true
 
 func acelerar_obra_con_video(id: String) -> bool:
 	var o: Dictionary = obra_de(id)
-	if o.is_empty() or not _consumir_video_para_acelerar():
+	if o.is_empty() or not _consumir_video_para_acelerar(VIDEO_OBRAS):
 		return false
 	o["fin"] = float(o["fin"]) - float(VIDEO_ACELERAR_SEGUNDOS)
 	if float(o["fin"]) <= _ahora_patrocinio():
@@ -2993,7 +3042,8 @@ func indice_jugador_por_uid(uid: int) -> int:
 
 func entrenamiento_segundos(jugador: Dictionary, nivel_destino: int) -> float:
 	var mult: float = float(ENTRENAMIENTO_MULT_RAREZA.get(jugador.get("rareza", "Normal"), 1.0))
-	return ENTRENAMIENTO_BASE_SEGUNDOS * pow(ENTRENAMIENTO_CRECIMIENTO, float(nivel_destino - 1)) * mult
+	# Segundos enteros, igual que las obras.
+	return maxf(1.0, roundf(ENTRENAMIENTO_BASE_SEGUNDOS * pow(ENTRENAMIENTO_CRECIMIENTO, float(nivel_destino - 1)) * mult))
 
 func entrenamiento_de(uid: int) -> Dictionary:
 	for e in entrenamientos_en_curso:
@@ -3073,7 +3123,7 @@ func acelerar_entrenamiento_con_video(indice: int) -> bool:
 	if not jugador_entrenando(indice):
 		return false
 	var e: Dictionary = entrenamiento_de(int(plantilla[indice]["uid"]))
-	if not _consumir_video_para_acelerar():
+	if not _consumir_video_para_acelerar(VIDEO_ENTRENAMIENTOS):
 		return false
 	e["fin"] = float(e["fin"]) - float(VIDEO_ACELERAR_SEGUNDOS)
 	if float(e["fin"]) <= _ahora_patrocinio():
@@ -3122,6 +3172,8 @@ func _verificar_reset_diario_videos() -> void:
 	if fecha_ultimo_video_dia != hoy:
 		fecha_ultimo_video_dia = hoy
 		videos_vistos_hoy      = 0
+		videos_obra_vistos_hoy = 0
+		videos_entrenamiento_vistos_hoy = 0
 
 # Esto es lo que consulta la UI para saber si el botón "Ver vídeo" debe
 # estar activo o desactivado (cooldown Y máximo diario).
@@ -3588,6 +3640,10 @@ func guardar() -> void:
 		"partidos_totales":         partidos_totales,
 		"ultimo_video_timestamp":   ultimo_video_timestamp,
 		"videos_vistos_hoy":        videos_vistos_hoy,
+		"videos_obra_vistos_hoy":   videos_obra_vistos_hoy,
+		"ultimo_video_obra_timestamp": ultimo_video_obra_timestamp,
+		"videos_entrenamiento_vistos_hoy": videos_entrenamiento_vistos_hoy,
+		"ultimo_video_entrenamiento_timestamp": ultimo_video_entrenamiento_timestamp,
 		"fecha_ultimo_video_dia":   fecha_ultimo_video_dia,
 		"videos_ciclo_especial":    videos_ciclo_especial,
 		"boost_segundos_restantes": boost_segundos_restantes,
@@ -3739,6 +3795,10 @@ func cargar() -> void:
 	partidos_totales                = datos.get("partidos_totales", 0)
 	ultimo_video_timestamp          = datos.get("ultimo_video_timestamp", 0.0)
 	videos_vistos_hoy               = datos.get("videos_vistos_hoy", 0)
+	videos_obra_vistos_hoy          = int(datos.get("videos_obra_vistos_hoy", 0))
+	ultimo_video_obra_timestamp     = datos.get("ultimo_video_obra_timestamp", 0.0)
+	videos_entrenamiento_vistos_hoy = int(datos.get("videos_entrenamiento_vistos_hoy", 0))
+	ultimo_video_entrenamiento_timestamp = datos.get("ultimo_video_entrenamiento_timestamp", 0.0)
 	fecha_ultimo_video_dia          = datos.get("fecha_ultimo_video_dia", "")
 	videos_ciclo_especial           = clampi(int(datos.get("videos_ciclo_especial", 0)), 0, VIDEOS_POR_CICLO_ESPECIAL - 1)
 	boost_segundos_restantes        = int(datos.get("boost_segundos_restantes", 0))

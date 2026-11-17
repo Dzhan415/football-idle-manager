@@ -596,14 +596,15 @@ func _actualizar_obra_ui() -> void:
 		_obra_btn_tokens.text = tr("COMUN_TERMINAR_TOKEN_UNO" if coste == 1 else "COMUN_TERMINAR_TOKENS").format({"n": coste})
 	_obra_btn_tokens.disabled = GameManager.tokens < coste
 
-	if GameManager.puede_ver_video():
+	# Los vídeos de obras tienen su propio contador (aparte de los del Club).
+	if GameManager.puede_ver_video_acelerar(GameManager.VIDEO_OBRAS):
 		_obra_btn_video.text = tr("COMUN_VIDEO_QUITA").format({"min": int(GameManager.VIDEO_ACELERAR_SEGUNDOS / 60.0)})
 		_obra_btn_video.disabled = false
-	elif GameManager.videos_vistos_hoy >= GameManager.VIDEOS_MAXIMOS_DIA:
+	elif GameManager.videos_acelerar_vistos_hoy(GameManager.VIDEO_OBRAS) >= GameManager.videos_acelerar_maximo(GameManager.VIDEO_OBRAS):
 		_obra_btn_video.text = tr("COMUN_VIDEO_SIN_HOY")
 		_obra_btn_video.disabled = true
 	else:
-		_obra_btn_video.text = tr("COMUN_VIDEO_EN").format({"t": Utilidades.formatear_ms(GameManager.segundos_para_siguiente_video())})
+		_obra_btn_video.text = tr("COMUN_VIDEO_EN").format({"t": Utilidades.formatear_ms(GameManager.segundos_para_siguiente_video_acelerar(GameManager.VIDEO_OBRAS))})
 		_obra_btn_video.disabled = true
 
 
